@@ -1372,6 +1372,8 @@ function stepLabel(st) {
   if (k === "links") return "расставляю ссылки между статьями";
   if (k === "index") return "спрашиваю Google, в индексе ли статьи";
   if (k === "geo") return `спрашиваю ${a === "claude" ? "Claude" : "ChatGPT"}: «${(seo.geo_prompts || [])[+i] || ""}»`;
+  if (k === "drift") return "проверяю, не сломалось ли что-то на страницах сайта";
+  if (k === "speed") return "меряю скорость главной на телефоне (Google PageSpeed, до 1 мин)";
   if (k === "report") return "собираю отчёт";
   return st;
 }
@@ -1414,6 +1416,9 @@ function renderSeo() {
     out.push(sec("📉 Просели", "показы или клики упали за месяц", an.decay, d => `<li>${pathLink(d.page)} <small>показы ${d.impr[0]} → ${d.impr[1]} · клики ${d.clicks[0]} → ${d.clicks[1]}</small></li>`));
     out.push(sec("⚔️ Мешают друг другу", "по одному запросу Google показывает две страницы и не может выбрать", an.cannibal, c2 => `<li>«${esc(c2.q)}»<br>${c2.pages.map(x => `${pathLink(x[0])} <small>${x[1]} показов, ${x[2]} место</small>`).join("<br>")}</li>`));
     out.push(sec("👀 Показы есть, кликов мало", "заголовок и описание не цепляют", an.low_ctr, l => `<li>${pathLink(l.page)} <small>${l.pos} место · CTR ${l.ctr}% · ${fmtN(l.impr)} показов</small></li>`));
+    out.push(sec("🧭 По каким темам находят", "запросы сгруппированы по странице, которую для них выбрал Google", an.themes, t => `<li>${pathLink(t.page)} <small>${fmtN(t.clicks)} кликов · ${fmtN(t.impr)} показов · ${t.n} запросов</small><br><small>${t.queries.map(q => "«" + esc(q) + "»").join(", ")}</small></li>`));
+    out.push(sec("🔀 Не тот тип страницы", "примерно, по словам запроса: хотят купить — а попадают в статью, или наоборот", an.mismatch, m => `<li>«${esc(m.q)}» <small>${m.pos} место · ${fmtN(m.impr)} показов</small><br>${pathLink(m.page)} <small>— ${esc(m.fix)}</small></li>`));
+    out.push(sec("🕳 Ищут, а своей страницы нет", "наша лучшая страница дальше 30-го места — кандидаты в новые статьи", an.orphans, o => `<li>«${esc(o.q)}» <small>${fmtN(o.impr)} показов · ${o.pos} место</small></li>`));
   } else if (r) {
     out.push(`<p class="hint">Данных Google в отчёте нет — подключите Search Console.</p>`);
   }
@@ -1432,6 +1437,10 @@ function renderSeo() {
     r.lint.map(x => `<li><a href="#" data-open="${esc(x.slug)}">${esc(x.title)}</a><br><small>${esc(x.issues.join(" · "))}</small></li>`).join("") + `</ul></div>`);
   if (r && r.not_indexed && r.not_indexed.length) out.push(`<div class="seo-sec"><h3>📵 Не в индексе Google <span class="hint">· проверяется раз в 3 недели на каждую статью</span></h3><ul class="seo-list">` +
     r.not_indexed.map(x => `<li><a href="#" data-open="${esc(x.slug)}">${esc(x.title)}</a><br><small>${esc(x.coverage)}</small></li>`).join("") + `</ul></div>`);
+  if (r && r.speed) out.push(`<div class="seo-sec"><h3>📱 Скорость на телефоне <span class="hint">· Google PageSpeed, главная страница; 90+ — отлично, 50–89 — нормально</span></h3><p style="margin:0"><b>${r.speed.score} из 100</b>${r.speed.lcp ? ` · главное видно через ${r.speed.lcp} с` : ""}${Object.keys(r.speed.field || {}).length ? `<br><small>У реальных посетителей: ${Object.entries(r.speed.field).map(([k, v]) => esc(k) + " — " + esc(v)).join(", ")}</small>` : ""}</p></div>`);
+  if (r && r.drift) out.push(`<div class="seo-sec"><h3>🛡 Сторожок страниц <span class="hint">· раз в неделю сравниваю ${r.drift.pages} страниц с прошлой неделей: заголовки, описание, закрыта ли от поиска, удобство на телефоне</span></h3>` +
+    (r.drift.changes.length ? `<ul class="seo-list">${r.drift.changes.map(c => `<li>${c.bad ? "🔴" : "📝"} ${pathLink(c.url)} <small>— ${esc(c.what)}</small></li>`).join("")}</ul>`
+      : `<p class="hint" style="margin:0">${r.drift.first ? "Первая проверка: запомнил страницы, изменения буду показывать со следующей недели." : "Изменений нет — всё на месте."}</p>`) + `</div>`);
   if (r && r.errors && r.errors.length) out.push(`<p class="hint" style="margin-top:14px">⚠️ Не получилось: ${esc(r.errors.join("; "))}</p>`);
   $("seo-body").innerHTML = out.join("");
 }

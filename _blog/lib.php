@@ -711,7 +711,8 @@ function auto_links(string $md, array $links): string
     return implode("\n", $lines);
 }
 
-/** Блок «Свежие статьи» на главной: build.py оставляет в index.html метку <!--BLOG-HOME:NN-->. */
+/** Блок «Свежие статьи» на главной: build.py оставляет в index.html метку <!--BLOG-HOME:NN-->.
+ *  Пустой NN (<!--BLOG-HOME:-->) — без метки-номера над заголовком (с 02.12.2026). */
 function render_home(string $html, array $posts): string
 {
     return preg_replace_callback('/<!--BLOG-HOME:([^>]*)-->/', function ($m) use ($posts) {
@@ -719,7 +720,7 @@ function render_home(string $html, array $posts): string
         return '
 <section class="sec" id="blog">
   <div class="wrap">
-    <div class="sec-head rv">' . eyebrow($m[1], ui('nav')) . '<h2>' . e(ui('home_title')) . '</h2><p>' . e(ui('lead')) . '</p></div>
+    <div class="sec-head rv">' . ($m[1] === '' ? '' : eyebrow($m[1], ui('nav'))) . '<h2>' . e(ui('home_title')) . '</h2><p>' . e(ui('lead')) . '</p></div>
     <div class="post-grid">' . post_cards(array_slice($posts, 0, 3), 'h3') . '</div>
     <p class="rv sec-more"><a class="tlink" href="' . blog_path() . '">' . e(ui('all')) . ' ' . parts()['icon_arrow_sm'] . '</a></p>
   </div>

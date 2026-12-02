@@ -26,6 +26,7 @@
 // не больше COVER_RETRY_MAX попыток, дальше — руками в админке.
 declare(strict_types=1);
 require_once __DIR__ . '/ai.php';
+require_once __DIR__ . '/seo_checks.php';   // topic_brief: задание автору по данным Search Console
 require_once dirname(__DIR__) . '/api/_tg.php';
 
 const QUEUE_LEASE = 330;            // задача дольше этого — оборвана хостингом (PHP-лимит 300 с)
@@ -372,7 +373,9 @@ function queue_run_task(string $task, array $item, ?callable $post = null): arra
             array_filter(load_all(), fn($a) => ($a['lang'] ?? 'ru') === $lang));
         $src_file = queue_dir() . "/{$item['id']}-source.json";
         $source = $item['source'] && is_file($src_file) ? job_source(read_json($src_file)) : null;
-        $a = write_article($item['topic'], $item['keywords'], $item['notes'], $item['words'], $existing, $post, $source, $lang);
+        // задание автору по данным поиска (что люди уже ищут, купить или узнать, что не дублировать) — к заметкам редактора
+        $notes = trim($item['notes'] . "\n\n" . ($lang === 'ru' ? topic_brief($item['topic'], $item['keywords']) : ''));
+        $a = write_article($item['topic'], $item['keywords'], $notes, $item['words'], $existing, $post, $source, $lang);
         if (!is_dir(queue_dir())) mkdir(queue_dir(), 0750, true);
         write_json(queue_dir() . "/{$item['id']}-article.json", $a);
         return ['title' => (string) ($a['title'] ?? '')];

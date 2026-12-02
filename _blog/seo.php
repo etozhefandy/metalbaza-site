@@ -10,6 +10,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/ai.php';
 require_once dirname(__DIR__) . '/api/_tg.php';
+require_once __DIR__ . '/seo_checks.php';   // темы, «не тот тип страницы», задание автору, сторожок, скорость
 
 const SEO_EVERY = 7 * 86400;      // полная проверка раз в неделю
 const SEO_STEP_LEASE = 150;       // шаг дольше этого — точно оборван хостингом
@@ -216,8 +217,6 @@ function index_check(array $slugs, ?callable $http = null): int
 
 // ---------------------------------------------------------------- разбор данных
 
-function page_path(string $url): string { return (string) (parse_url($url, PHP_URL_PATH) ?: '/'); }
-
 /** Строки запрос×страница → по страницам (адрес без #якоря): клики, показы, средняя позиция. */
 function by_page(array $rows): array
 {
@@ -291,8 +290,11 @@ function seo_analyze(array $gsc): array
     usort($cannibal, fn($a, $b) => $b['impr'] <=> $a['impr']);
     uasort($byQuery, fn($a, $b) => $b['impr'] <=> $a['impr']);
     $site = parts()['site_url'];
+    $th = seo_themes($cur);
     return [
         'period' => $gsc['period'],
+        // seo_checks.php: по каким темам находят, запросы без своей страницы, «не тот тип страницы»
+        'themes' => $th['themes'], 'orphans' => $th['orphans'], 'mismatch' => page_mismatch($cur),
         'totals' => ['cur' => totals($cur), 'prev' => totals($gsc['prev'])],
         'quick' => $quick, 'low_ctr' => array_slice($low, 0, 8), 'decay' => array_slice($decay, 0, 8), 'cannibal' => array_slice($cannibal, 0, 8),
         // для правок статей — в том же виде, что выгрузка Search Console: [запрос|адрес, показы, позиция]
@@ -313,6 +315,7 @@ function tune_notes(array $an): string
     foreach ($an['low_ctr'] as $l) {
         $out[] = "Страница {$l['page']}: позиция {$l['pos']}, но CTR {$l['ctr']}% — заголовок и описание не цепляют, перепиши их под запрос.";
     }
+    array_push($out, ...checks_notes($an));
     return $out ? "Наблюдения по данным:\n- " . implode("\n- ", $out) : '';
 }
 
@@ -507,6 +510,7 @@ function seo_plan(bool $full = true): array
     }
     if ($full) {
         foreach (geo_engines() as $e) foreach (seo_settings()['geo_prompts'] as $i => $_) $steps[] = "geo:$e:$i";
+        array_push($steps, 'drift', 'speed');   // seo_checks.php: сторожок изменений и скорость на телефоне — ключей не требуют
         if ($steps) $steps[] = 'report';
     }
     return $steps;
@@ -659,6 +663,10 @@ function seo_step(string $step, array $run): array
             if ($prompt === '') return ['skipped' => true];
             [$text, $urls] = $engine === 'claude' ? geo_ask_claude($prompt) : geo_ask_openai($prompt);
             return geo_result($engine, $prompt, $text, $urls);
+        case 'drift':
+            return drift_run(render_sitemap((string) file_get_contents(__DIR__ . '/sitemap.tpl'), live_articles()));
+        case 'speed':
+            return speed_check(parts()['site_url'] . '/');
         case 'report':
             return seo_report($run);
     }
@@ -711,7 +719,7 @@ function seo_report(array $run, ?callable $tg = null): array
     $an = isset($res['gsc']) ? read_json(seo_dir() . '/analysis.json') : null;
     $geo = array_values(array_filter($res, fn($r, $k) => str_starts_with($k, 'geo:') && empty($r['skipped']), ARRAY_FILTER_USE_BOTH));
     $hist = read_json(seo_dir() . '/history.json') ?? [];
-    $prevGeo = $hist ? end($hist) : null;
+    $prev = $hist ? end($hist) : null;
     $live = live_articles();
     $lint = [];
     foreach ($live as $a) if ($issues = seo_lint($a)) $lint[] = ['slug' => $a['slug'], 'title' => $a['title'], 'issues' => $issues];
@@ -726,50 +734,105 @@ function seo_report(array $run, ?callable $tg = null): array
     $sites = [];
     foreach ($geo as $g) foreach ($g['sites'] as $h) $sites[$h] = ($sites[$h] ?? 0) + 1;
     arsort($sites);
+    $drift = isset($res['drift']['pages']) ? $res['drift'] : null;
+    $speed = isset($res['speed']['score']) ? $res['speed'] : null;
 
     $report = ['created' => now()->format('Y-m-d H:i'), 'analysis' => $an, 'tune' => $res['tune'] ?? null, 'links' => $links,
         'geo' => $geo, 'geo_hits' => $hits, 'geo_sites' => array_slice($sites, 0, 10, true), 'lint' => $lint,
-        'not_indexed' => $notIndexed, 'errors' => $run['errors']];
+        'not_indexed' => $notIndexed, 'drift' => $drift, 'speed' => $speed, 'errors' => $run['errors']];
     write_json(seo_dir() . '/report.json', $report);
     $hist[] = ['date' => now()->format('Y-m-d'), 'geo_hits' => $hits, 'geo_total' => count($geo)]
-        + ($an ? ['clicks' => $an['totals']['cur']['clicks'], 'impr' => $an['totals']['cur']['impr'], 'pos' => $an['totals']['cur']['pos']] : []);
+        + ($an ? ['clicks' => $an['totals']['cur']['clicks'], 'impr' => $an['totals']['cur']['impr'], 'pos' => $an['totals']['cur']['pos']] : [])
+        + ($speed ? ['speed' => $speed['score']] : []);
     write_json(seo_dir() . '/history.json', array_slice($hist, -26));
 
-    // --- сообщение в Telegram
+    // --- сообщение в Telegram: коротко и без жаргона — итог, что сделал автопилот, что нужно от владельца, подробности
     $e = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES);
-    $lines = ['📈 <b>SEO за неделю</b> · ' . SITE_HOST];
+    $n = fn($x) => number_format((float) $x, 0, ',', ' ');
+    $bad = $drift ? array_values(array_filter($drift['changes'], fn($c) => $c['bad'])) : [];
+    $tune = $res['tune'] ?? null;
+    $pending = $tune && $tune['articles'] ? $tune['articles'] - $tune['applied'] : 0;
+
+    // итог одной строкой
+    [$c, $p] = $an ? [$an['totals']['cur'], $an['totals']['prev']] : [null, null];
+    if ($bad) $verdict = '🔴 На сайте что-то сломалось — см. «Нужно от вас».';
+    elseif ($c && $p['clicks'] >= 5 && $c['clicks'] < $p['clicks'] * 0.8) $verdict = '🟡 Из Google стали приходить реже, чем месяц назад.';
+    elseif ($c && $p['impr'] && $c['clicks'] > $p['clicks']) $verdict = '🟢 Из Google приходят чаще, чем месяц назад.';
+    elseif ($c) $verdict = '🟢 Без резких изменений, всё работает.';
+    else $verdict = '⚪ Данных Google пока нет.';
+    $lines = ['📈 <b>SEO за неделю</b> · ' . SITE_HOST, $verdict];
+
+    if ($c) {
+        $lines[] = "\n<b>Google за 28 дней</b>";
+        $lines[] = "👥 Перешли на сайт: <b>{$n($c['clicks'])}</b>" . ($p['impr'] ? " (месяцем раньше {$n($p['clicks'])})" : '');
+        $lines[] = "👁 Видели сайт в поиске: {$n($c['impr'])} раз" . delta($c['impr'], $p['impr'], true);
+        $lines[] = "📍 Среднее место в Google: {$c['pos']}" . ($p['impr'] && $p['pos'] != $c['pos'] ? " (было {$p['pos']})" : '')
+            . ' — чем меньше, тем лучше; первая страница — места 1–10';
+    } elseif (!gsc_account()) {
+        $lines[] = "\nSearch Console не подключена — подключите во вкладке «SEO» админки, тогда будут переходы, места в Google и правки статей.";
+    }
+
+    // что автопилот сделал сам
+    $did = [];
+    if ($tune && $tune['articles']) {
+        $did[] = $tune['applied'] ? "улучшил {$tune['applied']} " . plural($tune['applied'], 'статью', 'статьи', 'статей') . ' под то, что ищут люди'
+            : "подготовил правки для {$tune['articles']} " . plural($tune['articles'], 'статьи', 'статей', 'статей');
+        if ($tune['new_topics']) $did[] = "нашёл {$tune['new_topics']} " . plural($tune['new_topics'], 'новую тему', 'новые темы', 'новых тем') . ' для статей — добавил в «Темы статей»';
+    }
+    if ($links) $did[] = "поставил $links " . plural($links, 'ссылку', 'ссылки', 'ссылок') . ' между статьями';
+    if ($drift) $did[] = "проверил {$drift['pages']} " . plural($drift['pages'], 'страницу', 'страницы', 'страниц') . ' сайта'
+        . ($drift['first'] ? ' и запомнил, как они выглядят — со следующей недели буду замечать изменения' : ' — ' . ($bad ? 'есть поломки' : 'всё на месте'));
+    if ($did) $lines[] = "\n🤖 <b>Автопилот сам</b>:\n• " . implode("\n• ", $did);
+
+    // что нужно от владельца — не больше 4 пунктов, самое важное сверху
+    $todo = [];
+    foreach (array_slice($bad, 0, 2) as $b) $todo[] = "Починить {$e($b['url'])}: {$e($b['what'])} (перешлите разработчику).";
+    if ($pending > 0) $todo[] = "Нажать «Применить правки» ниже — подготовлены для $pending " . plural($pending, 'статьи', 'статей', 'статей') . '.';
+    if ($notIndexed) $todo[] = 'Глянуть, почему Google не взял в поиск ' . count($notIndexed) . ' ' . plural(count($notIndexed), 'статью', 'статьи', 'статей')
+        . ' (список ниже) — обычно это слабые или похожие друг на друга статьи.';
+    if ($an && ($an['mismatch'] ?? [])) $todo[] = 'Решить про «не тот тип страницы» (ниже): иногда нужна отдельная страница услуги или статья.';
+    $lines[] = "\n👉 <b>Нужно от вас</b>:" . ($todo ? "\n" . implode("\n", array_map(fn($t, $i) => ($i + 1) . '. ' . $t, array_slice($todo, 0, 4), array_keys(array_slice($todo, 0, 4))))
+        : ' ничего — всё идёт само.');
+
+    // подробности — по 3 пункта, простыми словами
+    $more = [];
     if ($an) {
-        [$c, $p] = [$an['totals']['cur'], $an['totals']['prev']];
-        $lines[] = "Google, 28 дней: клики {$c['clicks']}" . ($p['impr'] ? delta($c['clicks'], $p['clicks']) : '') . ", показы {$c['impr']}" . delta($c['impr'], $p['impr'], true)
-            . ", средняя позиция {$c['pos']}" . ($p['impr'] ? " (была {$p['pos']})" : '');
         if ($an['quick']) {
-            $lines[] = "\n🎯 <b>Близко к топу</b> — чуть подтянуть, и будут клики:";
-            foreach (array_slice($an['quick'], 0, 5) as $q) $lines[] = "• «{$e($q['q'])}» — {$q['pos']} место, {$q['impr']} показов";
+            $more[] = "🎯 <b>Почти на первой странице</b> — чуть подтянуть, и пойдут переходы:";
+            foreach (array_slice($an['quick'], 0, 3) as $q) $more[] = "• «{$e($q['q'])}» — {$q['pos']} место";
+        }
+        if ($an['themes'] ?? []) {
+            $more[] = "🧭 <b>По каким темам вас находят</b>:";
+            foreach (array_slice($an['themes'], 0, 3) as $t) $more[] = "• {$e($t['page'])} — «{$e($t['queries'][0])}» и ещё " . ($t['n'] - 1)
+                . " · {$n($t['clicks'])} " . plural($t['clicks'], 'переход', 'перехода', 'переходов');
+        }
+        if ($an['mismatch'] ?? []) {
+            $more[] = "🔀 <b>Не тот тип страницы</b> (примерно, по словам запроса):";
+            foreach (array_slice($an['mismatch'], 0, 3) as $m) $more[] = "• «{$e($m['q'])}» → {$e($m['page'])}: {$e($m['fix'])}";
         }
         if ($an['decay']) {
-            $lines[] = "\n📉 <b>Просели</b>:";
-            foreach (array_slice($an['decay'], 0, 3) as $d) $lines[] = "• {$e($d['page'])} — показы {$d['impr'][0]} → {$d['impr'][1]}";
+            $more[] = "📉 <b>Стали реже показывать</b>:";
+            foreach (array_slice($an['decay'], 0, 3) as $d) $more[] = "• {$e($d['page'])} — {$d['impr'][0]} → {$d['impr'][1]} показов";
         }
         if ($an['cannibal']) {
-            $lines[] = "\n⚔️ <b>Мешают друг другу</b> (одна тема — две страницы):";
-            foreach (array_slice($an['cannibal'], 0, 3) as $c2) $lines[] = "• «{$e($c2['q'])}» — " . $e(implode(' и ', array_column($c2['pages'], 0)));
+            $more[] = "⚔️ <b>Две страницы про одно</b> — Google не может выбрать, обе ниже:";
+            foreach (array_slice($an['cannibal'], 0, 3) as $c2) $more[] = "• «{$e($c2['q'])}» — " . $e(implode(' и ', array_column($c2['pages'], 0)));
         }
         if ($an['low_ctr']) {
-            $lines[] = "\n👀 <b>Показы есть, кликов мало</b>:";
-            foreach (array_slice($an['low_ctr'], 0, 3) as $l) $lines[] = "• {$e($l['page'])} — {$l['pos']} место, CTR {$l['ctr']}%";
+            $more[] = "👀 <b>Видят, но не нажимают</b> — заголовок в поиске не цепляет:";
+            foreach (array_slice($an['low_ctr'], 0, 3) as $l) $more[] = "• {$e($l['page'])} — {$l['pos']} место, нажимают {$l['ctr']}%";
         }
-    } elseif (!gsc_account()) {
-        $lines[] = 'Search Console не подключена — подключите во вкладке «SEO» админки, тогда будут позиции, просадки и правки статей.';
     }
-    $tune = $res['tune'] ?? null;
-    $pending = 0;
-    if ($tune && $tune['articles']) {
-        $pending = $tune['articles'] - $tune['applied'];
-        $lines[] = "\n✏️ <b>Правки статей</b>: " . ($tune['applied'] ? "применены автоматически в {$tune['applied']} из {$tune['articles']}"
-            : "предложены для {$tune['articles']} " . plural($tune['articles'], 'статьи', 'статей', 'статей'))
-            . ($tune['new_topics'] ? ", новых тем в «Темах статей»: {$tune['new_topics']}" : '');
+    if ($speed) {
+        $word = $speed['score'] >= 90 ? 'отлично' : ($speed['score'] >= 50 ? 'нормально' : 'медленно — люди могут уйти, не дождавшись');
+        $was = $prev['speed'] ?? null;
+        $more[] = "📱 <b>Скорость на телефоне</b>: {$speed['score']} из 100 — $word" . ($was !== null && $was != $speed['score'] ? " (было $was)" : '')
+            . ($speed['field'] ? '. У реальных посетителей: ' . $e(implode(', ', array_map(fn($k, $v) => "$k — $v", array_keys($speed['field']), $speed['field']))) : '');
     }
-    if ($links) $lines[] = "\n🔗 Новых ссылок между статьями: $links";
+    if ($drift && !$bad && ($ch = array_slice($drift['changes'], 0, 3))) {
+        $more[] = "📝 <b>Что поменялось на страницах</b> (если меняли сами — всё в порядке):";
+        foreach ($ch as $x) $more[] = "• {$e($x['url'])} — {$e($x['what'])}";
+    }
     if ($geo) {
         $per = [];
         foreach ($geo as $g) {
@@ -777,16 +840,22 @@ function seo_report(array $run, ?callable $tg = null): array
             $per[$g['engine']][1] = ($per[$g['engine']][1] ?? 0) + 1;
         }
         $parts = implode(', ', array_map(fn($k, $v) => (ENGINE_NAMES[$k] ?? $k) . " {$v[0]}/{$v[1]}", array_keys($per), $per));
-        $lines[] = "\n🤖 <b>ИИ-ответы</b>: " . P('geo_who') . " упомянули в $hits из " . count($geo) . " ($parts)"
-            . ($prevGeo && isset($prevGeo['geo_total']) && $prevGeo['geo_total'] ? ", в прошлый раз {$prevGeo['geo_hits']} из {$prevGeo['geo_total']}" : '');
-        if ($sites) $lines[] = 'Чаще ссылаются на: ' . $e(implode(', ', array_slice(array_keys($sites), 0, 5)));
+        $more[] = "🤖 <b>Советуют ли вас ChatGPT и Claude</b>: " . P('geo_who') . " упомянули в $hits из " . count($geo) . " ($parts)"
+            . ($prev && !empty($prev['geo_total']) ? ", в прошлый раз {$prev['geo_hits']} из {$prev['geo_total']}" : '');
+        if ($sites) $more[] = 'Вместо вас чаще ссылаются на: ' . $e(implode(', ', array_slice(array_keys($sites), 0, 5)));
     }
-    if ($lint) $lines[] = "\n🧰 Статей с замечаниями по оформлению: " . count($lint) . ' (подробности — во вкладке «SEO»)';
     if ($notIndexed) {
-        $lines[] = "\n📵 <b>Не в индексе Google</b>: " . count($notIndexed) . ' ' . plural(count($notIndexed), 'статья', 'статьи', 'статей');
-        foreach (array_slice($notIndexed, 0, 3) as $x) $lines[] = "• {$e($x['title'])} — {$e($x['coverage'])}";
+        $more[] = "📵 <b>Не в индексе Google</b> (их не найти в поиске): " . count($notIndexed) . ' ' . plural(count($notIndexed), 'статья', 'статьи', 'статей');
+        foreach (array_slice($notIndexed, 0, 3) as $x) $more[] = "• {$e($x['title'])} — {$e($x['coverage'])}";
     }
+    if ($lint) $more[] = '🧰 Статей с мелкими замечаниями по оформлению: ' . count($lint) . ' (во вкладке «SEO»)';
     if ($run['errors']) $lines[] = "\n⚠️ Не получилось: " . $e(implode('; ', array_slice($run['errors'], 0, 3)));
+    // предел Telegram — 4096 символов: не влезает — убираем подробности с конца целыми строками (так не порвём теги)
+    $build = fn(array $m) => implode("\n", $lines) . ($m ? "\n\n<b>Подробнее</b>\n" . implode("\n", $m) : '');
+    $cut = false;
+    while ($more && mb_strlen($build($more)) > 3900) { array_pop($more); $cut = true; }
+    $text = $build($more) . ($cut ? "\n…остальное — в админке" : '');
+
     $kb = [];
     if ($pending > 0) $kb[] = [['text' => "✅ Применить правки ($pending)", 'callback_data' => 'seo:apply']];
     $kb[] = [['text' => 'Открыть отчёт в админке', 'url' => parts()['site_url'] . '/admin/#seo']];
@@ -796,7 +865,7 @@ function seo_report(array $run, ?callable $tg = null): array
         if (($st['hook_v'] ?? 0) < 2 && !empty($st['hook_secret']) && !$tg) {   // включить кнопки под сообщениями бота
             if (tg_ensure_webhook()) { $st = tg_state(); $st['hook_v'] = 2; tg_save_state($st); }
         }
-        $sent = !empty(tg_send(tg_owner(), implode("\n", $lines), $tg, ['inline_keyboard' => $kb])['ok']);
+        $sent = !empty(tg_send(tg_owner(), $text, $tg, ['inline_keyboard' => $kb])['ok']);
     }
     return ['sent' => $sent, 'geo_hits' => $hits];
 }
