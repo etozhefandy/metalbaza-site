@@ -35,6 +35,16 @@
 они гоняли бы проверку после каждой правки во всех проектах. На новом компьютере: склонировать репо и скопировать
 `plugin/skills/impeccable` → `~/.claude/skills/`, `plugin/agents/*` → `~/.claude/agents/`.
 
+**Анимации и мелкие детали — скиллы Эмиля Ковальского** ([github.com/emilkowalski/skills](https://github.com/emilkowalski/skills)),
+стоят там же в `~/.claude/skills/`. Подключать после Impeccable, на этапе шлифовки:
+- `emil-design-eng` — шлифовка кнопок, наведений, всплывашек и прочих мелочей;
+- `animate` / `choreograph` — сделать анимацию (одну / группу элементов по очереди);
+- `review-animations`, `improve-animations`, `find-animation-opportunities`, `remove-animations`, `animation-performance` — проверить, улучшить, найти, убрать лишние, убрать подтормаживание;
+- `mobile-native` — чтобы на телефоне сайт ощущался «родным» (залипшие наведения, 100vh, зум полей);
+- `break-ui` — прогнать страницу на худших данных (длинные имена, пустые поля).
+Ставили без React/Swift/Expo-скиллов из репо — сайты на чистом HTML/CSS.
+
+
 ## Деплой (после правки своего или синка движка)
 
 ```
