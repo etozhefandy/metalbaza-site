@@ -16,7 +16,8 @@ def page(title, h1=1, desc=GOOD_DESC, body="", links=(), path=None):
     a = "".join(f'<a href="{x}">x</a>' for x in links)
     words = " ".join(["слово"] * 350)
     canon = f'<link rel="canonical" href="https://x.kz{path}">' if path else ""
-    return (f'<html><head><title>{title}</title><meta name="description" content="{desc}">{canon}</head>'
+    return (f'<html><head><title>{title}</title><meta name="viewport" content="width=device-width">'
+            f'<meta name="description" content="{desc}">{canon}</head>'
             f"<body><main>{heads}{body}<p>{words}</p>{a}</main></body></html>")
 
 
@@ -33,6 +34,16 @@ class AuditRulesTest(unittest.TestCase):
         found, _ = self.make({"index.html": page("Главная страница агентства", links=["/a/"], path="/"),
                               "a/index.html": page("Страница услуги агентства", links=["/"], desc=GOOD_DESC + " Услуга.", path="/a/")})
         self.assertEqual(found, set())
+
+    def test_mobile(self):
+        bad = page("Страница с формой заявки", links=["/"], path="/", body='<input name="phone" type="text"><input name="email">')
+        found, _ = self.make({"index.html": bad.replace('<meta name="viewport" content="width=device-width">', ""),
+                              "lp/x/index.html": '<html><head><meta name="robots" content="noindex"></head><body><input type="tel" name="phone"></body></html>'})
+        titles = {t for _, t in found}
+        self.assertIn("Нет настройки под телефон (meta viewport)", titles)
+        self.assertTrue(any(t.startswith("Поле телефона не") for t in titles))
+        self.assertIn('Поле почты не type="email"', titles)
+        self.assertIn(("critical", "Нет настройки под телефон (meta viewport)"), found)   # и у закрытого лендинга без viewport
 
     def test_detects_problems(self):
         found, _ = self.make({
