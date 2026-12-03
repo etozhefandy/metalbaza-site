@@ -320,10 +320,11 @@ function tg_help_text(): string
         . "«" . TG_BTN_STATUS . "» — что куда приходит, «" . TG_BTN_UNLINK . "» — перестать слать заявки в группу.";
 }
 
-/** Кнопки выбора сайта под сообщением: $action — pin или unlink. */
+/** Кнопки выбора сайта под сообщением: $action — pin или unlink. 🔗 перед именем — у сайта уже есть привязанная группа. */
 function tg_site_buttons(string $action, array $sites): array
 {
-    return ['inline_keyboard' => array_map(fn($s) => [['text' => tg_site_name($s), 'callback_data' => "grp:$action:" . $s['host']]], $sites)];
+    return ['inline_keyboard' => array_map(fn($s) => [['text' => (tg_on_site($s, fn() => tg_group()) !== '' ? '🔗 ' : '') . tg_site_name($s),
+        'callback_data' => "grp:$action:" . $s['host']]], $sites)];
 }
 
 function tg_ask_site_for_pin(?callable $call = null): void
