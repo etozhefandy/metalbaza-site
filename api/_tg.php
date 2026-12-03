@@ -16,6 +16,7 @@ require_once __DIR__ . '/_foreign_leads.php';
 
 const TG_PIN_TTL = 900;        // PIN живёт 15 минут
 const TG_PIN_MAX_TRIES = 10;   // столько неверных PIN — и текущий сгорает
+const TG_LEAD_RETRY_MAX_WAIT_S = 3;   // временный сбой отправки в группу (не 403) — одна повторная попытка не дольше этого
 
 /** Этот сайт: домен, о чём он (для кнопок бота), папка данных. */
 function tg_host(): string { return defined('SITE_HOST') ? SITE_HOST : 'alfimov.kz'; }
@@ -182,7 +183,11 @@ function tg_sent_ref(array $r): array
 
 /**
  * Заявка: всегда владельцу в личку и, если к сайту привязана группа, ещё в неё. Группа стала супергруппой —
- * переносим привязку и повторяем; бота убрали из группы — отвязываем и предупреждаем в личке.
+ * переносим привязку и повторяем. Бота реально выгнали/заблокировали (Telegram вернул error_code 403) —
+ * это навсегда, отвязываем и предупреждаем в личке. Любая другая ошибка (лимит скорости 429, сеть, Telegram
+ * на секунду прилёг) — скорее всего временный сбой, а не отвязка: одна быстрая повторная попытка
+ * (retry_after от Telegram, не дольше TG_LEAD_RETRY_MAX_WAIT_S), группу при этом не трогаем — следующая
+ * заявка, если повтор всё же не прошёл, попробует снова сама, без ручной перепривязки.
  * → ссылки на отправленные сообщения (для tg_edit_lead); пусто — отправить не удалось никуда.
  */
 function tg_send_lead(string $text, ?callable $call = null): array
@@ -195,16 +200,21 @@ function tg_send_lead(string $text, ?callable $call = null): array
     $new = $r['parameters']['migrate_to_chat_id'] ?? null;
     if (!$r['ok'] && $new) {
         $s = tg_state();
-        $s['lead_chat'] = (string) $new;
+        $s['lead_chat'] = $group = (string) $new;
         tg_save_state($s);
-        $r = tg_send((string) $new, $text, $call);
+        $r = tg_send($group, $text, $call);
     }
-    if (!$r['ok']) {
+    if (!$r['ok'] && (int) ($r['error_code'] ?? 0) !== 403) {
+        $wait = max(1, min((int) ($r['parameters']['retry_after'] ?? 1), TG_LEAD_RETRY_MAX_WAIT_S));
+        usleep($wait * 1_000_000);
+        $r = tg_send($group, $text, $call);
+    }
+    if (!$r['ok'] && (int) ($r['error_code'] ?? 0) === 403) {
         $title = (string) (tg_state()['lead_title'] ?? 'группа');
         tg_unlink();
         tg_send(tg_owner(), "⚠️ Не удалось отправить заявку с " . tg_host() . " в группу «" . htmlspecialchars($title) . "» — бота, видимо, убрали. "
             . "Группа отвязана, заявки с этого сайта приходят только сюда. Привязать снова — кнопка «" . TG_BTN_PIN . "».", $call);
-    } else {
+    } elseif ($r['ok']) {
         $sent = array_merge($sent, tg_sent_ref($r));
     }
     return $sent;
