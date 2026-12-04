@@ -813,7 +813,7 @@ def sitemap(paths):
 
 
 # IndexNow: мгновенное уведомление Bing (→ ChatGPT, Copilot) и Яндекса о новых и изменённых страницах.
-INDEXNOW_KEY = "5d8e2b7a91c64f03a7e1b9c2d4f6a8e0"
+INDEXNOW_KEY = "3daaae85ec9137d979ed6f7ab27fa571"
 
 
 def llms_txt():
