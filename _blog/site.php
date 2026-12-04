@@ -12,7 +12,7 @@ if (!defined('SITE_URL')) define('SITE_URL', 'https://metalbaza.kz');
 if (!defined('SITE_BRAND')) define('SITE_BRAND', 'Металбаза');
 if (!defined('SITE_BRAND_UPPER')) define('SITE_BRAND_UPPER', 'METALBAZA.KZ');
 if (!defined('SITE_DATA')) define('SITE_DATA', 'metalbaza-data');
-if (!defined('SITE_INDEXNOW_KEY')) define('SITE_INDEXNOW_KEY', '5d8e2b7a91c64f03a7e1b9c2d4f6a8e0');
+if (!defined('SITE_INDEXNOW_KEY')) define('SITE_INDEXNOW_KEY', '3daaae85ec9137d979ed6f7ab27fa571');
 if (!defined('SITE_SETUP_SHA256')) define('SITE_SETUP_SHA256', '908187d200bded85829353397938f3ea5057a06fb129da178d94a6c08f31f091');
 if (!defined('SITE_COOKIE')) define('SITE_COOKIE', 'mb_admin');
 if (!defined('NICHE_ABOUT')) define('NICHE_ABOUT', 'Металбаза (metalbaza.kz) — сервис подбора поставщиков металлопроката в Казахстане: покупатель оставляет одну заявку, её получают несколько металлобаз его города и присылают цены и сроки доставки. Сам сайт металл не продаёт и цен не назначает.');
