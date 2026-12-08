@@ -180,7 +180,7 @@ function sitemap_urls(string $xml): array
 }
 
 /** Что важно для поиска на одной странице. */
-function drift_parse(int $code, string $html): array
+function drift_parse(int $code, string $html, string $to = ''): array
 {
     $one = function (string $re) use ($html): string {
         return preg_match($re, $html, $m) ? trim(html_entity_decode(strip_tags($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8')) : '';
@@ -193,6 +193,7 @@ function drift_parse(int $code, string $html): array
     }
     return [
         'code' => $code,
+        'to' => $to,                                   // куда перекидывает (для 301/302)
         'title' => mb_substr($one('~<title[^>]*>(.*?)</title>~is'), 0, 200),
         'desc' => mb_substr($one('~<meta\s+name="description"\s+content="([^"]*)"~i'), 0, 300),
         'h1' => mb_substr(preg_replace('/\s+/u', ' ', $one('~<h1\b[^>]*>(.*?)</h1>~is')), 0, 200),
@@ -203,12 +204,12 @@ function drift_parse(int $code, string $html): array
     ];
 }
 
-/** Скачать страницы пачками. $get — подмена в тестах: fn(string $url): [код, html]. */
+/** Скачать страницы пачками. $get — подмена в тестах: fn(string $url): [код, html, (куда перекидывает)]. */
 function drift_fetch(array $urls, ?callable $get = null): array
 {
     $out = [];
     if ($get) {
-        foreach ($urls as $u) { [$c, $h] = $get($u); $out[$u] = drift_parse((int) $c, (string) $h); }
+        foreach ($urls as $u) { $r = $get($u); $out[$u] = drift_parse((int) $r[0], (string) $r[1], (string) ($r[2] ?? '')); }
         return $out;
     }
     foreach (array_chunk($urls, DRIFT_PARALLEL) as $chunk) {
@@ -226,7 +227,8 @@ function drift_fetch(array $urls, ?callable $get = null): array
             if ($running) curl_multi_select($mh, 1.0);
         } while ($running && $st === CURLM_OK);
         foreach ($hs as $u => $ch) {
-            $out[$u] = drift_parse((int) curl_getinfo($ch, CURLINFO_HTTP_CODE), (string) curl_multi_getcontent($ch));
+            $out[$u] = drift_parse((int) curl_getinfo($ch, CURLINFO_HTTP_CODE), (string) curl_multi_getcontent($ch),
+                (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL));
             curl_multi_remove_handle($mh, $ch);
         }
         curl_multi_close($mh);
@@ -244,7 +246,19 @@ function drift_diff(array $old, array $new): array
     foreach ($new as $u => $n) {
         $o = $old[$u] ?? null;
         $p = page_path($u);
-        if (($n['code'] ?? 0) !== 200) {
+        $code = (int) ($n['code'] ?? 0);
+        if (in_array($code, [301, 302, 307, 308], true)) {
+            // не поломка: адрес перекидывает на другую страницу (копия статьи, старый адрес), но всё ещё лежит в карте сайта —
+            // Google зря тратит на него время и пишет «не в индексе». Чинится удалением копии, а не разработчиком.
+            $to = ($n['to'] ?? '') !== '' ? page_path($n['to']) : '';
+            $blog = str_contains($p, '/blog/');
+            $out[] = ['url' => $p, 'bad' => false, 'tidy' => true,
+                'what' => 'адрес перекидывает' . ($to !== '' ? " на $to" : ' на другую страницу') . ', но всё ещё в карте сайта',
+                'fix' => $blog ? 'это копия статьи — удалите её в админке (вкладка «Статьи»), переадресация останется'
+                    : 'уберите этот адрес из карты сайта'];
+            continue;
+        }
+        if ($code !== 200) {
             if (!$o || ($o['code'] ?? 0) === 200) $out[] = ['url' => $p, 'bad' => true, 'what' => $n['code'] ? "страница отвечает ошибкой {$n['code']}" : 'страница не открылась'];
             continue;
         }
@@ -267,7 +281,7 @@ function drift_diff(array $old, array $new): array
     foreach ($old as $u => $o) {
         if (!isset($new[$u]) && ($o['code'] ?? 0) === 200) $out[] = ['url' => page_path($u), 'bad' => false, 'what' => 'страница пропала из карты сайта'];
     }
-    usort($out, fn($a, $b) => $b['bad'] <=> $a['bad']);
+    usort($out, fn($a, $b) => [$b['bad'], !empty($b['tidy'])] <=> [$a['bad'], !empty($a['tidy'])]);
     return $out;
 }
 

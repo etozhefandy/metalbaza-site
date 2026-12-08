@@ -338,6 +338,13 @@ body:not(.view-edit) .mbar { display: none !important; }
             </label>
           </div>
           <div class="row"><span class="spacer"></span><button class="btn btn-p" id="b-gen">Написать статью</button></div>
+          <details class="more">
+            <summary>📋 Вставить сразу несколько тем</summary>
+            <p class="hint" style="margin:8px 0">По одной теме на строку, через «<b>|</b>» — ключевые слова (необязательно). Например:<br>Как оспорить завещание в Казахстане? | оспорить завещание, признать завещание недействительным</p>
+            <textarea id="g-bulk" rows="6" placeholder="Тема статьи | ключевые слова через запятую"></textarea>
+            <div class="row" style="margin-top:8px"><span class="spacer"></span><button class="btn btn-p" id="b-gen-bulk">Поставить все в очередь</button></div>
+            <p class="hint" id="g-bulk-status" style="margin:6px 0 0"></p>
+          </details>
         </div>
       </div>
 
@@ -1043,6 +1050,34 @@ $("b-gen").onclick = () => {
   if (!topic) { toast("Впишите тему статьи", true); $("g-topic").focus(); return; }
   generate({topic, keywords: $("g-keys").value, notes: $("g-notes").value}, $("b-gen"))
     .then(ok => { if (ok) { $("g-topic").value = ""; $("g-keys").value = ""; $("g-notes").value = ""; } });
+};
+// ---------- своя тема: пачкой — по одной на строку, «тема | ключевые слова»; ставим в очередь по одной,
+// каждая сама встанет на ближайший свободный день (как и при одиночном «Написать статью»)
+$("b-gen-bulk").onclick = async () => {
+  const lines = $("g-bulk").value.split("\n").map(s => s.trim()).filter(Boolean);
+  if (!lines.length) { toast("Вставьте хотя бы одну тему", true); return; }
+  const btn = $("b-gen-bulk"), status = $("g-bulk-status");
+  busy(btn, true, "Ставлю в очередь…");
+  let ok = 0, fail = 0;
+  for (const line of lines) {
+    const parts = line.split("|");
+    const topic = (parts[0] || "").trim();
+    if (!topic) continue;
+    const keywords = (parts[1] || "").trim();
+    status.textContent = `${ok + fail + 1} из ${lines.length}: «${topic.slice(0, 50)}»…`;
+    try {
+      const d = await api(BASE + "/api/queue", {method: "POST",
+        body: JSON.stringify({words: $("g-words").value, model: $("g-model").value, lang: $("g-lang").value, topic, keywords, notes: ""})});
+      qMine.add(d.item.id); qSeen[d.item.id] = d.item.stage; renderQueue(d); ok++;
+    } catch (e) { fail++; }
+  }
+  busy(btn, false);
+  status.textContent = `Готово: в очередь добавлено ${ok} из ${lines.length}` + (fail ? `, ошибок: ${fail}` : "") + ".";
+  if (ok) {
+    $("g-bulk").value = "";
+    toast(`В очередь добавлено статей: ${ok}. Пишутся по очереди на сервере, страницу можно закрыть.`);
+    document.getElementById("q-card").scrollIntoView({behavior: "smooth", block: "start"});
+  }
 };
 // ---------- из поста или ссылки
 let srcShots = [];

@@ -2,11 +2,13 @@
 // Админка блога: /admin/ — вход, первая настройка, само приложение (_blog/admin.tpl).
 declare(strict_types=1);
 
-// Прямой вход на сайте закрыт — единая точка входа теперь пульт admin.alfimov.kz.
+// По умолчанию прямой вход на сайте закрыт — единая точка входа пульт admin.alfimov.kz.
 // HUB_ADMIN_BASE определён только когда этот файл подключает сам пульт (hub/pult.php
 // pult_site_admin()) — тогда не редиректим, чтобы не зациклить пульт на самого себя.
+// Сайты с SITE_DIRECT_ADMIN=true (сторонний админ сайта, без доступа к пульту и другим сайтам)
+// держат свой собственный вход — редирект им не нужен вовсе.
 require dirname(__DIR__) . '/_blog/site.php';
-if (!defined('HUB_ADMIN_BASE')) {
+if (!defined('HUB_ADMIN_BASE') && !SITE_DIRECT_ADMIN) {
     header('Location: https://admin.alfimov.kz/s/' . SITE_HOST . '/admin/', true, 301);
     exit;
 }

@@ -750,6 +750,7 @@ function seo_report(array $run, ?callable $tg = null): array
     $e = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES);
     $n = fn($x) => number_format((float) $x, 0, ',', ' ');
     $bad = $drift ? array_values(array_filter($drift['changes'], fn($c) => $c['bad'])) : [];
+    $tidy = $drift ? array_values(array_filter($drift['changes'], fn($c) => !empty($c['tidy']))) : [];
     $tune = $res['tune'] ?? null;
     $pending = $tune && $tune['articles'] ? $tune['articles'] - $tune['applied'] : 0;
 
@@ -787,6 +788,8 @@ function seo_report(array $run, ?callable $tg = null): array
     // что нужно от владельца — не больше 4 пунктов, самое важное сверху
     $todo = [];
     foreach (array_slice($bad, 0, 2) as $b) $todo[] = "Починить {$e($b['url'])}: {$e($b['what'])} (перешлите разработчику).";
+    if ($tidy) $todo[] = 'Убрать ' . (count($tidy) === 1 ? 'лишний адрес' : 'лишние адреса') . ': ' . implode('; ', array_map(fn($t) => "{$e($t['url'])} — {$e($t['what'])}", array_slice($tidy, 0, 3)))
+        . '. ' . $e(mb_strtoupper(mb_substr($tidy[0]['fix'], 0, 1)) . mb_substr($tidy[0]['fix'], 1)) . '.';
     if ($pending > 0) $todo[] = "Нажать «Применить правки» ниже — подготовлены для $pending " . plural($pending, 'статьи', 'статей', 'статей') . '.';
     if ($notIndexed) $todo[] = 'Глянуть, почему Google не взял в поиск ' . count($notIndexed) . ' ' . plural(count($notIndexed), 'статью', 'статьи', 'статей')
         . ' (список ниже) — обычно это слабые или похожие друг на друга статьи.';
@@ -829,7 +832,7 @@ function seo_report(array $run, ?callable $tg = null): array
         $more[] = "📱 <b>Скорость на телефоне</b>: {$speed['score']} из 100 — $word" . ($was !== null && $was != $speed['score'] ? " (было $was)" : '')
             . ($speed['field'] ? '. У реальных посетителей: ' . $e(implode(', ', array_map(fn($k, $v) => "$k — $v", array_keys($speed['field']), $speed['field']))) : '');
     }
-    if ($drift && !$bad && ($ch = array_slice($drift['changes'], 0, 3))) {
+    if ($drift && !$bad && ($ch = array_slice(array_values(array_filter($drift['changes'], fn($c) => empty($c['tidy']))), 0, 3))) {
         $more[] = "📝 <b>Что поменялось на страницах</b> (если меняли сами — всё в порядке):";
         foreach ($ch as $x) $more[] = "• {$e($x['url'])} — {$e($x['what'])}";
     }
