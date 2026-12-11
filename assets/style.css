@@ -405,6 +405,17 @@ section[id] { scroll-margin-top: 72px; }
 .art-summary { background: var(--soft); border-left: 2px solid var(--blue); padding: 24px 28px; margin-bottom: 48px; }
 .art-summary .eyebrow { margin-bottom: 12px; }
 .art-summary p:last-child { margin: 0; font-size: 18px; color: var(--ink); }
+/* форма заявки посреди статьи (движок: _blog/offer.php) */
+.art-offer { margin: 48px 0; padding: 28px; background: var(--soft); border: 1px solid var(--line); border-left: 2px solid var(--blue); border-radius: var(--radius); }
+.md .art-offer p { margin: 0; }
+.art-offer-title { font-family: var(--font-head); font-size: clamp(20px, 2.2vw, 24px); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; color: var(--ink); }
+.md .art-offer .art-offer-lead { margin: 8px 0 20px; color: var(--ink-2); font-size: 16px; line-height: 1.5; max-width: 60ch; }
+@media (max-width: 639px) { .art-offer { padding: 22px 20px; } }
+.art-offer .form { gap: 14px; }
+.art-offer-row { display: grid; gap: 14px; }
+@media (min-width: 640px) { .art-offer-row { grid-template-columns: 1fr 1fr; } }
+.art-offer .btn { justify-self: start; }
+.md .art-offer .form-status:empty { display: none; }
 .md { font-size: 18px; line-height: 1.7; color: var(--ink-2); }
 .md h2 { font-size: clamp(26px, 2.8vw, 36px); color: var(--ink); margin: 56px 0 20px; scroll-margin-top: 88px; }
 .md h3 { font-size: 21px; color: var(--ink); margin: 36px 0 12px; scroll-margin-top: 88px; }

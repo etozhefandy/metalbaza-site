@@ -832,6 +832,13 @@ function seo_report(array $run, ?callable $tg = null): array
         $more[] = "📱 <b>Скорость на телефоне</b>: {$speed['score']} из 100 — $word" . ($was !== null && $was != $speed['score'] ? " (было $was)" : '')
             . ($speed['field'] ? '. У реальных посетителей: ' . $e(implode(', ', array_map(fn($k, $v) => "$k — $v", array_keys($speed['field']), $speed['field']))) : '');
     }
+    // форма посреди статьи (offer.php): докуда дочитывают и сколько заявок она дала
+    $of = function_exists('offer_stats') ? offer_stats() : null;
+    if ($of && ($of['reads'] >= 10 || $of['leads_mid'])) {
+        $more[] = "📖 <b>Статьи блога</b>: половина читателей доходит до {$of['median']}% текста"
+            . ($of['seen'] !== null && $of['leads_mid'] + $of['seen'] > 0 ? ", форму посреди статьи видят {$of['seen']}%" : '')
+            . ". Заявок за 28 дней из формы посреди статьи — {$of['leads_mid']}, из формы в конце — {$of['leads_end']}.";
+    }
     if ($drift && !$bad && ($ch = array_slice(array_values(array_filter($drift['changes'], fn($c) => empty($c['tidy']))), 0, 3))) {
         $more[] = "📝 <b>Что поменялось на страницах</b> (если меняли сами — всё в порядке):";
         foreach ($ch as $x) $more[] = "• {$e($x['url'])} — {$e($x['what'])}";

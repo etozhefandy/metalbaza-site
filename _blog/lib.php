@@ -10,6 +10,9 @@ require_once __DIR__ . '/site.php';   // домен, бренд, ниша — п
 // Необязательное расширение блога от сайта (например, попап в статьях под услугу): если build.py положил
 // _blog/popup.php (аналогично prompts.php), в нём ожидается function site_article_popup(array $article): string.
 if (is_file(__DIR__ . '/popup.php')) require_once __DIR__ . '/popup.php';
+// Форма заявки посреди статьи (offer.php): что предлагать, решает сайт — site_article_offer() в popup.php или здесь.
+if (is_file(__DIR__ . '/offer_site.php')) require_once __DIR__ . '/offer_site.php';
+require_once __DIR__ . '/offer.php';
 
 if (!defined('SITE_DIR')) define('SITE_DIR', getenv('ALFIMOV_SITE') ?: dirname(__DIR__));
 if (!defined('DATA_DIR')) define('DATA_DIR', getenv('ALFIMOV_DATA') ?: dirname(SITE_DIR) . '/' . SITE_DATA);
@@ -602,6 +605,8 @@ function render_article(array $a, array $posts, bool $noindex = false): string
     $arrow = parts()['icon_arrow_sm'];
     $path = article_path($a);
     [$body_html, $toc] = markdown(auto_links($a['body_md'], article_links($a['slug'], $posts)));
+    // форма по теме статьи — там, докуда ещё дочитывает большинство (offer.php)
+    if (($offer = offer_html($a)) !== '') $body_html = offer_insert($body_html, offer_target($a['slug'])['at'], $offer);
     $by_slug = [];
     foreach ($posts as $p) if ($p['slug'] !== $a['slug']) $by_slug[$p['slug']] = $p;
     // «Читайте также»: выбранные вручную + свежие до трёх.
@@ -660,6 +665,7 @@ function render_article(array $a, array $posts, bool $noindex = false): string
 ' . $related_html . '
 ' . lead_form('blog:' . $a['slug']) . '
 ' . (function_exists('site_article_popup') ? site_article_popup($a) : '') . '
+' . ($noindex ? '' : read_script($a['slug'])) . '
 ';
     $image = $a['cover_path'] ?: null;
     $posting = [

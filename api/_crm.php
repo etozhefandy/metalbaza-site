@@ -160,11 +160,13 @@ function crm_amo_utm_fields(array $c): array
 
 function crm_amo_push(array $c, array $lead, bool $test = false): array
 {
-    $deal = ['name' => ($test ? 'ТЕСТ (можно удалить): ' : 'Заявка: ') . $lead['page_title'] . ' — ' . $lead['name'],
+    $ownSite = ($lead['source'] ?? 'lp') === 'ext';
+    $prefix = $test ? 'ТЕСТ (можно удалить): ' : ($ownSite ? 'Заявка с сайта: ' : 'Заявка: ');
+    $deal = ['name' => $prefix . $lead['page_title'] . ' — ' . $lead['name'],
         '_embedded' => [
             'contacts' => [['first_name' => $lead['name'], 'custom_fields_values' => [
                 ['field_code' => 'PHONE', 'values' => [['value' => '+' . $lead['phone'], 'enum_code' => 'WORK']]]]]],
-            'tags' => [['name' => 'Meta Ads'], ['name' => $lead['client_name']]],
+            'tags' => [['name' => $ownSite ? 'Сайт' : 'Meta Ads'], ['name' => $lead['client_name']]],
         ]];
     foreach (['pipeline_id', 'status_id'] as $k) if (!empty($c[$k])) $deal[$k] = (int) $c[$k];
     if (!empty($c['user_id'])) $deal['responsible_user_id'] = (int) $c['user_id'];
@@ -201,9 +203,11 @@ function crm_bitrix_lists(array $c): array
 
 function crm_bitrix_push(array $c, array $lead, bool $test = false): array
 {
-    $f = ['TITLE' => ($test ? 'ТЕСТ (можно удалить): ' : 'Заявка: ') . $lead['page_title'] . ' — ' . $lead['name'],
+    $ownSite = ($lead['source'] ?? 'lp') === 'ext';
+    $prefix = $test ? 'ТЕСТ (можно удалить): ' : ($ownSite ? 'Заявка с сайта: ' : 'Заявка: ');
+    $f = ['TITLE' => $prefix . $lead['page_title'] . ' — ' . $lead['name'],
         'NAME' => $lead['name'], 'PHONE' => [['VALUE' => '+' . $lead['phone'], 'VALUE_TYPE' => 'WORK']],
-        'SOURCE_ID' => 'WEB', 'SOURCE_DESCRIPTION' => 'Meta Ads · ' . $lead['client_name'], 'COMMENTS' => nl2br(crm_note($lead), false)];
+        'SOURCE_ID' => 'WEB', 'SOURCE_DESCRIPTION' => ($ownSite ? 'Сайт · ' : 'Meta Ads · ') . $lead['client_name'], 'COMMENTS' => nl2br(crm_note($lead), false)];
     foreach ($lead['utm'] as $k => $v) if ($k !== 'fbclid') $f[strtoupper($k)] = $v;   // UTM_SOURCE… — штатные поля лида Bitrix24
     if (!empty($c['status_id'])) $f['STATUS_ID'] = (string) $c['status_id'];
     if (!empty($c['user_id'])) $f['ASSIGNED_BY_ID'] = (int) $c['user_id'];
