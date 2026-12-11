@@ -279,6 +279,84 @@ def lead_form(source, title=None, lead=None, product="", city="", supplier=False
 </section>"""
 
 
+def offer_form():
+    """Форма заявки посреди статьи блога (движок: _blog/offer.php ставит её туда, докуда ещё дочитывает большинство).
+    %%TITLE%% %%LEAD%% %%BUTTON%% %%PRODUCT%% подставляет движок из site_article_offer() (_blog/offer_site.php)."""
+    options = "".join(f'<option value="{e(c["name"])}">{e(c["name"])}</option>' for c in cat.CITIES)
+    return f"""
+<aside class="art-offer" aria-label="Заявка">
+  <p class="art-offer-title">%%TITLE%%</p>
+  <p class="art-offer-lead">%%LEAD%%</p>
+  <form class="form" action="/api/send.php" method="post" data-ok="{e(UI['form_ok'])}" data-err="{e(UI['form_err'])}" data-sending="{e(UI['form_sending'])}" data-consent-err="{e(UI['form_consent_err'])}">
+    <input type="hidden" name="source" value="%%SOURCE%%">
+    <input type="hidden" name="product" value="%%PRODUCT%%">
+    <input type="hidden" name="ts" value="">
+    <div class="hp" aria-hidden="true"><label>Company<input type="text" name="company" tabindex="-1" autocomplete="off"></label></div>
+    <div class="art-offer-row">
+      <label class="fld"><span>{e(UI['form_phone'])}</span><input type="tel" name="contact" required maxlength="18" autocomplete="tel" inputmode="tel" placeholder="+7 (___) ___-__-__" data-phone data-err="{e(UI['form_phone_err'])}"></label>
+      <label class="fld"><span>{e(UI['form_city'])}</span><select name="city"><option value="">—</option>{options}<option value="{e(UI['form_city_other'])}">{e(UI['form_city_other'])}</option></select></label>
+    </div>
+    <label class="consent"><input type="checkbox" name="consent" value="1" required> <span>{e(UI['consent'])} <a href="/politika-konfidencialnosti/">{e(UI['consent_link'])}</a>.</span></label>
+    <button class="btn" type="submit">%%BUTTON%% {icon('arrow', 'ic ic-sm')}</button>
+    <p class="form-status" role="status" aria-live="polite"></p>
+  </form>
+</aside>"""
+
+
+# Форма посреди статьи: какая позиция каталога — по адресу, заголовку и ключевым словам статьи. Первое совпадение
+# побеждает — частное раньше общего (профильная/ВГП/электросварная труба — раньше любой «трубы»).
+OFFER_RULES = [
+    ("truba-profilnaya", ["profiln", "профильн"]), ("truba-vgp", ["vgp", "вгп", "водогазопровод"]),
+    ("truba-elektrosvarnaya", ["elektrosvar", "электросвар"]), ("list-pvl", ["pvl", "пвл", "просечно"]),
+    ("list-riflenyj", ["riflen", "рифлен", "рифлён"]), ("list-ocinkovannyj", ["ocinkov", "оцинков"]),
+    ("list-holodnokatanyj", ["holodnokat", "холоднокат"]), ("list-goryachekatanyj", ["goryachekat", "горячекат"]),
+    ("profnastil", ["profnastil", "профнастил"]), ("metallocherepica", ["metallocherep", "металлочерепиц"]),
+    ("setka-kladochnaya", ["setk", "сетк"]), ("provoloka-vyazalnaya", ["provolok", "проволок"]),
+    ("armatura", ["armatur", "арматур"]), ("ugolok", ["ugol", "уголок", "уголк"]), ("shveller", ["shveller", "швеллер"]),
+    ("balka", ["balk", "балк", "двутавр"]), ("katanka", ["katank", "катанк"]), ("kvadrat", ["kvadrat-stal", "квадрат стал", "стальной квадрат"]),
+    ("polosa", ["polosa-stal", "полоса стал", "стальная полоса"]), ("krug", ["krug-stal", "круг стал", "стальной круг"]),
+]
+
+
+def offer_site_php():
+    """_blog/offer_site.php: site_article_offer() — «проверим наличие и цену» той позиции, о которой статья."""
+    names = {p["slug"]: p["name"] for p in cat.PRODUCTS}
+    for slug, _ in OFFER_RULES:
+        assert slug in names, f"offer: нет позиции {slug!r} в каталоге"
+    rules = ",\n".join(f"    [{php_str(names[slug])}, [" + ", ".join(php_str(n) for n in needles) + "]]" for slug, needles in OFFER_RULES)
+    return f"""<?php
+// Сгенерировано сборкой сайта (build.py: offer_site_php) — не править руками.
+// Форма посреди статьи (движок: _blog/offer.php): о какой позиции статья — такую и предлагаем проверить у металлобаз.
+declare(strict_types=1);
+
+const OFFER_RULES = [
+{rules},
+];
+
+function site_article_offer(array $a): ?array
+{{
+    if (($a['lang'] ?? 'ru') !== 'ru') return null;   // тексты пока только русские — в казахской статье остаётся форма в конце
+    $text = mb_strtolower($a['slug'] . ' ' . $a['title'] . ' ' . implode(' ', $a['keywords']) . ' ' . $a['category']);
+    foreach (OFFER_RULES as [$name, $needles]) {{
+        foreach ($needles as $n) {{
+            if (str_contains($text, $n)) {{
+                return ['title' => 'Проверим наличие и цену: ' . mb_strtolower($name) . ' в вашем городе',
+                    'lead' => 'Отправим запрос металлобазам — они ответят, есть ли нужный размер и марка и сколько стоит. Бесплатно.',
+                    'button' => 'Узнать наличие и цену', 'product' => $name];
+            }}
+        }}
+    }}
+    return ['title' => 'Нужен металлопрокат? Узнаем наличие и цены у металлобаз',
+        'lead' => 'Напишите телефон и город — металлобазы ответят, что есть в наличии и сколько стоит. Бесплатно.',
+        'button' => 'Узнать наличие и цену', 'product' => ''];
+}}
+"""
+
+
+def php_str(v):
+    return "'" + v.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
 def footer():
     cats = "".join(f'<li><a href="{p_url(c["slug"])}">{e(c["name"])}</a></li>' for c in cat.CATEGORIES)
     cities = "".join(f'<li><a href="{p_url(c["slug"])}">Металлопрокат {e(c["in"])}</a></li>' for c in cat.CITIES)
@@ -762,6 +840,7 @@ def blog_parts():
         "blog_path": BLOG_PATH,
         "shell": shell,
         "lead_form": lead_form("%%SOURCE%%", BLOG_UI["cta_title"], BLOG_UI["cta_lead"]),
+        "offer_form": offer_form(),
         "faq_item": faq_item,
         "faq_wrap": faq_wrap.replace('<div class="faq rv"></div>', '<div class="faq rv">%%ITEMS%%</div>'),
         "icon_arrow_sm": icon("arrow", "ic ic-sm"),
@@ -872,6 +951,7 @@ def build():
     if missing:
         raise SystemExit("В static/.htaccess нет правил движка: " + "; ".join(missing))
     (DIST / "_blog" / "parts.json").write_text(json.dumps(blog_parts(), ensure_ascii=False), encoding="utf-8")
+    (DIST / "_blog" / "offer_site.php").write_text(offer_site_php(), encoding="utf-8")
     (DIST / "_blog" / "sitemap.tpl").write_text(sitemap(paths), encoding="utf-8")
     seed = ROOT / "content" / "articles"
     if seed.is_dir() and any(seed.glob("*.json")):
