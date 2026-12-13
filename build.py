@@ -326,12 +326,18 @@ def offer_site_php():
     rules = ",\n".join(f"    [{php_str(names[slug])}, [" + ", ".join(php_str(n) for n in needles) + "]]" for slug, needles in OFFER_RULES)
     return f"""<?php
 // Сгенерировано сборкой сайта (build.py: offer_site_php) — не править руками.
-// Форма посреди статьи (движок: _blog/offer.php): о какой позиции статья — такую и предлагаем проверить у металлобаз.
+// Окно с формой посреди статьи (движок: _blog/offer.php): о какой позиции статья — такую и предлагаем проверить у металлобаз.
 declare(strict_types=1);
 
 const OFFER_RULES = [
 {rules},
 ];
+const OFFER_WA = {php_str(cfg.WHATSAPP_URL)};
+
+function offer_wa(array $a, string $what): string
+{{
+    return OFFER_WA . '?text=' . rawurlencode('Здравствуйте! Пишу с сайта, из статьи «' . $a['title'] . '». Нужно узнать наличие и цену' . ($what !== '' ? ': ' . $what : '') . '.');
+}}
 
 function site_article_offer(array $a): ?array
 {{
@@ -342,13 +348,13 @@ function site_article_offer(array $a): ?array
             if (str_contains($text, $n)) {{
                 return ['title' => 'Проверим наличие и цену: ' . mb_strtolower($name) . ' в вашем городе',
                     'lead' => 'Отправим запрос металлобазам — они ответят, есть ли нужный размер и марка и сколько стоит. Бесплатно.',
-                    'button' => 'Узнать наличие и цену', 'product' => $name];
+                    'button' => 'Узнать наличие и цену', 'product' => $name, 'wa' => offer_wa($a, mb_strtolower($name))];
             }}
         }}
     }}
     return ['title' => 'Нужен металлопрокат? Узнаем наличие и цены у металлобаз',
         'lead' => 'Напишите телефон и город — металлобазы ответят, что есть в наличии и сколько стоит. Бесплатно.',
-        'button' => 'Узнать наличие и цену', 'product' => ''];
+        'button' => 'Узнать наличие и цену', 'product' => '', 'wa' => offer_wa($a, '')];
 }}
 """
 
