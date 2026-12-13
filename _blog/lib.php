@@ -605,8 +605,13 @@ function render_article(array $a, array $posts, bool $noindex = false): string
     $arrow = parts()['icon_arrow_sm'];
     $path = article_path($a);
     [$body_html, $toc] = markdown(auto_links($a['body_md'], article_links($a['slug'], $posts)));
-    // форма по теме статьи — там, докуда ещё дочитывает большинство (offer.php)
-    if (($offer = offer_html($a)) !== '') $body_html = offer_insert($body_html, offer_target($a['slug'])['at'], $offer);
+    // окно с формой по теме статьи — выезжает, когда дочитали туда, докуда доходит большинство (offer.php)
+    $offer = offer_html($a);
+    if ($offer !== '') {
+        $marked = offer_insert($body_html, offer_target($a['slug'])['at'], OFFER_MARK);
+        if ($marked === $body_html) $offer = '';   // короткая статья — хватит формы в конце
+        $body_html = $marked;
+    }
     $by_slug = [];
     foreach ($posts as $p) if ($p['slug'] !== $a['slug']) $by_slug[$p['slug']] = $p;
     // «Читайте также»: выбранные вручную + свежие до трёх.
@@ -665,6 +670,7 @@ function render_article(array $a, array $posts, bool $noindex = false): string
 ' . $related_html . '
 ' . lead_form('blog:' . $a['slug']) . '
 ' . (function_exists('site_article_popup') ? site_article_popup($a) : '') . '
+' . $offer . '
 ' . ($noindex ? '' : read_script($a['slug'])) . '
 ';
     $image = $a['cover_path'] ?: null;
