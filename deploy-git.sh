@@ -22,6 +22,7 @@ trap 'rm -rf "$TMP"' EXIT
 git clone -q --branch deploy --single-branch "$REMOTE" "$TMP"
 find "$TMP" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 cp -R dist/. "$TMP"/
+find "$TMP" -name .DS_Store -not -path "*/.git/*" -delete   # служебные файлы macOS на хостинг не нужны
 cd "$TMP"
 git add -A
 if git diff --cached --quiet; then
