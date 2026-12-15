@@ -295,22 +295,27 @@ function guess_article(string $slug): ?array
     return $bestScore >= 0.6 ? $best : null;
 }
 
-/** Ссылка из текста статьи на свою же страницу, которой нет, → на похожую статью (см. guess_article). */
+/** Ссылка из текста статьи на свою же страницу, которой нет, → на похожую статью (см. guess_article).
+ *  Похожей нет — '' (md_inline покажет просто текст без ссылки): ИИ-автор иногда ссылается на статьи, которых
+ *  не существует, и такие ссылки вели на 404 (найдено обходом сайтов 15.12.2026). Ссылки вида /x.html
+ *  (сайты со страницами-файлами, как kalymbekov.kz) проверяются так же. */
 function fix_internal_href(string $href): string
 {
     if (preg_match('#^https?://' . preg_quote(SITE_HOST, '#') . '(/.*)?$#i', $href, $m)) $path = $m[1] ?? '/';
     elseif (str_starts_with($href, '/') && !str_starts_with($href, '//')) $path = $href;
     else return $href;
-    if (!preg_match('#^(/(?:kz/)?(?:blog/)?)([a-z0-9-]+)/?([?\#].*)?$#', $path, $m)) return $href;
+    if (!preg_match('#^(/(?:kz/)?(?:blog/)?)([a-z0-9-]+)(\.html)?/?([?\#].*)?$#', $path, $m)) return $href;
     [, $prefix, $slug] = $m;
-    $tail = $m[3] ?? '';
+    $html = ($m[3] ?? '') !== '';
+    $tail = $m[4] ?? '';
     if ($prefix === '/' || $prefix === '/kz/') {
-        // настоящая страница сайта (/kontakty/, /armatura/ …) — не трогаем
-        if (is_file(SITE_DIR . $prefix . $slug . '/index.html') || is_file(SITE_DIR . $prefix . $slug)) return $href;
+        if (!$html && $slug === 'blog') return $href;                       // список статей (его отдаёт router.php)
+        // настоящая страница сайта (/kontakty/, /armatura/, /uslugi.html …) — не трогаем
+        $base = SITE_DIR . $prefix . $slug;
+        if ($html ? is_file($base . '.html') : (is_file($base . '/index.html') || is_file($base . '/index.php') || is_file($base))) return $href;
     }
     $a = guess_article($slug);
-    if (!$a) return $href;
-    return article_path($a) . $tail;
+    return $a ? article_path($a) . $tail : '';
 }
 
 /** Инлайн-разметка поверх экранированного текста: `код`, **жирный**, *курсив*, [ссылка](url). */
@@ -324,6 +329,7 @@ function md_inline(string $text): string
     $links = [];
     $text = preg_replace_callback('/\[([^\]]+)\]\(([^)\s]+)\)/u', function ($m) use (&$links) {
         $href = fix_internal_href(safe_url($m[2]));
+        if ($href === '') { $links[] = ['', $m[1]]; return "\x01" . (count($links) - 1) . "\x01"; }   // битая своя ссылка — просто текст
         $external = str_starts_with($href, 'http') && !str_contains($href, SITE_HOST);
         $rel = $external ? ' target="_blank" rel="noopener"' : '';
         $links[] = ['<a href="' . e($href) . '"' . $rel . '>', $m[1]];
@@ -332,7 +338,7 @@ function md_inline(string $text): string
     $text = e_text($text);
     $text = preg_replace('/\*\*(.+?)\*\*/u', '<strong>$1</strong>', $text);
     $text = preg_replace('/(*UCP)(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])/u', '<em>$1</em>', $text);
-    $text = preg_replace_callback('/\x01(\d+)\x01/', fn($m) => $links[(int) $m[1]][0] . md_inline($links[(int) $m[1]][1]) . '</a>', $text);
+    $text = preg_replace_callback('/\x01(\d+)\x01/', fn($m) => $links[(int) $m[1]][0] === '' ? md_inline($links[(int) $m[1]][1]) : $links[(int) $m[1]][0] . md_inline($links[(int) $m[1]][1]) . '</a>', $text);
     $text = preg_replace_callback('/\x00(\d+)\x00/', fn($m) => $codes[(int) $m[1]], $text);
     return $text;
 }
