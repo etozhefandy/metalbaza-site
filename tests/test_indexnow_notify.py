@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import build  # noqa: E402  (кладёт engine/ в sys.path)
+import build  # noqa: E402,F401  (кладёт engine/ в sys.path)
 import indexnow_notify as inn  # noqa: E402
 
 
