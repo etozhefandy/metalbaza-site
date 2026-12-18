@@ -7,7 +7,7 @@
 //
 // Сбой CRM никогда не теряет заявку: в Telegram она уже ушла, а здесь ошибка пишется в журнал hub-data/crm-log.json.
 declare(strict_types=1);
-require_once __DIR__ . '/_net.php';
+if (!function_exists('net_ip_public')) require_once __DIR__ . '/_net.php';   // пульт мог уже подключить свою копию
 
 const CRM_TYPES = ['kommo' => 'Kommo', 'amocrm' => 'amoCRM', 'bitrix24' => 'Bitrix24', 'webhook' => 'Вебхук (любая CRM)'];
 

@@ -6,7 +6,7 @@
 // См. _net.php: этот файл тоже может подключаться и из пульта, и из самого сайта в одном процессе —
 // поэтому функции объявляются один раз.
 declare(strict_types=1);
-require_once __DIR__ . '/_net.php';
+if (!function_exists('net_ip_public')) require_once __DIR__ . '/_net.php';   // пульт мог уже подключить свою копию
 
 if (!function_exists('lead_geo')) {
 

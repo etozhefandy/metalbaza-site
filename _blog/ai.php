@@ -2,7 +2,7 @@
 // ИИ для админки: статьи (Claude), картинки (OpenAI), идеи тем (подсказки Google/Яндекса → Claude).
 // Ключи хранятся в DATA_DIR/settings.json (вне сайта), вводятся на странице «Настройки».
 declare(strict_types=1);
-require_once dirname(__DIR__) . '/api/_net.php';
+if (!function_exists('net_ip_public')) require_once dirname(__DIR__) . '/api/_net.php';   // пульт мог уже подключить свою копию
 require_once __DIR__ . '/lib.php';
 
 const CLAUDE_MODEL = 'claude-opus-5-5';   // по умолчанию; выбирается в «Настройках» админки
