@@ -384,6 +384,36 @@ function write_article(string $topic, array $keywords, string $notes, int $words
     return polish_dashes($data, $post);
 }
 
+/** Статьи, где в тексте для читателя ещё есть длинное тире (старые, написанные до правил HUMAN_STYLE). */
+function articles_with_dashes(): array
+{
+    return array_values(array_filter(load_all(), function ($a) {
+        foreach (PUBLIC_TEXT_FIELDS as $f) if (str_contains((string) ($a[$f] ?? ''), '—')) return true;
+        return str_contains(json_encode($a['faq'] ?? [], JSON_UNESCAPED_UNICODE), '—');
+    }));
+}
+
+/**
+ * Почистить длинное тире в уже написанных статьях, по $limit штук за вызов (каждая статья — один короткий запрос
+ * к Sonnet, у хостинга ограничено время ответа). Перед правкой копия статьи ложится в DATA_DIR/backup-dedash/
+ * (один раз: повторный запуск не затирает оригинал). Адрес, даты публикации и картинки не меняются.
+ * Возвращает ['done' => [slug…], 'left' => сколько статей с тире осталось].
+ */
+function dedash_articles(int $limit = 2, ?callable $post = null): array
+{
+    $dir = DATA_DIR . '/backup-dedash';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    $done = [];
+    foreach (array_slice(articles_with_dashes(), 0, max(1, $limit)) as $a) {
+        $bak = "$dir/{$a['slug']}.json";
+        if (!is_file($bak)) write_json($bak, $a);
+        $a = save_article(polish_dashes($a, $post), $a['slug']);
+        if (is_live($a)) { try { indexnow_article($a); } catch (Throwable $e) { error_log('indexnow: ' . $e->getMessage()); } }
+        $done[] = $a['slug'];
+    }
+    return ['done' => $done, 'left' => count(articles_with_dashes())];
+}
+
 // ---------------------------------------------------------------- переписать по комментарию
 
 /** Та же ARTICLE_SCHEMA, но без slug — правка существующей статьи, адрес (URL) не меняется. */

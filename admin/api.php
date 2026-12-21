@@ -369,6 +369,8 @@ try {
         if (!$q) fail('В файле не нашлось запросов — загрузите выгрузку «Эффективность» из Search Console');
         reply(new_job('tune', ['queries' => $q, 'pages' => $rows($d['pages'] ?? [])]));
     }
+    if ($method === 'GET' && $route === 'api/dedash') reply(['left' => count(articles_with_dashes())]);
+    if ($method === 'POST' && $route === 'api/dedash') reply(dedash_articles(min(5, max(1, (int) (body()['limit'] ?? 2)))));
     if ($method === 'GET' && $route === 'api/tune') {
         reply(read_json(DATA_DIR . '/tune.json') ?? ['articles' => []]);
     }
