@@ -12,6 +12,9 @@ require_once __DIR__ . '/site.php';   // домен, бренд, ниша — п
 if (is_file(__DIR__ . '/popup.php')) require_once __DIR__ . '/popup.php';
 // Форма заявки посреди статьи (offer.php): что предлагать, решает сайт — site_article_offer() в popup.php или здесь.
 if (is_file(__DIR__ . '/offer_site.php')) require_once __DIR__ . '/offer_site.php';
+// Свои функции сайта (build.py кладёт _blog/site_hooks.php): у «безголового» сайта (SITE_HEADLESS — движок без своего
+// домена, статьи уходят на чужой сайт по API) — site_services() (каталог для ссылок) и site_ext_tick() (публикация).
+if (is_file(__DIR__ . '/site_hooks.php')) require_once __DIR__ . '/site_hooks.php';
 require_once __DIR__ . '/offer.php';
 
 if (!defined('SITE_DIR')) define('SITE_DIR', getenv('ALFIMOV_SITE') ?: dirname(__DIR__));
@@ -448,6 +451,15 @@ function markdown(string $md): array
 
 // ---------------------------------------------------------------- страницы
 
+/** Куда слать служебные пинки (queue-tick, seo-tick…): обычно сам сайт; у «безголового» сайта своего домена нет —
+ *  parts.json 'tick_url' (пульт: https://admin.alfimov.kz/t/<host>, см. hub/index.php). */
+function tick_base(): string { return (string) (parts()['tick_url'] ?? parts()['site_url']); }
+
+function headless(): bool { return defined('SITE_HEADLESS') && SITE_HEADLESS === true; }
+
+/** Админка сайта для ссылок в Telegram: у безголового сайта своего /admin/ нет — она только в пульте. */
+function admin_url(): string { return headless() ? 'https://admin.alfimov.kz/s/' . SITE_HOST . '/admin' : parts()['site_url'] . '/admin'; }
+
 /** Детали оформления из build.py: каркас страницы, форма заявки, FAQ, иконки, подписи. */
 function parts(): array
 {
@@ -799,6 +811,7 @@ const INDEXNOW_REMOVED = 'removed';   // пометка в indexnow.json — о�
 /** Собственно вызов API IndexNow — без побочных эффектов, чистая отправка. */
 function indexnow_send(array $urlList, ?callable $send = null): bool
 {
+    if (headless()) return false;   // страницы на чужом сайте — ключа IndexNow у него нет
     $site = parts()['site_url'];
     $body = json_encode(['host' => parse_url($site, PHP_URL_HOST), 'key' => INDEXNOW_KEY,
         'keyLocation' => "$site/" . INDEXNOW_KEY . '.txt', 'urlList' => $urlList], JSON_UNESCAPED_SLASHES);

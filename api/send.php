@@ -59,7 +59,7 @@ if (empty($cfg['tg_token']) || empty($cfg['tg_chat'])) reply($lead !== null, $le
 $esc = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $text = "🔥 <b>Новая заявка с " . SITE_HOST . "</b>" . ($lead ? " · №" . $esc($lead['id']) : '') . "\n\n"
     . ($name !== '' ? "👤 " . $esc($name) . "\n" : '')
-    . "📞 " . $esc($contact) . " · <a href=\"https://wa.me/$digits\">WhatsApp</a>\n"
+    . "📞 " . $esc($contact) . " · <a href=\"" . $esc(lead_wa_url(['phone' => $digits, 'name' => $name, 'product' => $product, 'city' => $city, 'source' => $source])) . "\">WhatsApp с готовым текстом</a>\n"
     . ($product !== '' ? "🧱 " . $esc($product) . "\n" : '')
     . ($city !== '' ? "📍 " . $esc($city) . "\n" : '')
     . ($message !== '' ? "💬 " . $esc($message) . "\n" : '')

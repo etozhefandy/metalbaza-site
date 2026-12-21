@@ -45,6 +45,8 @@ if (current_session() && is_configured()) {
         // в пульте (admin.alfimov.kz) админка сайта открыта по адресу /s/<домен>/admin, картинки — с самого сайта
         '%%ADMIN_BASE%%' => defined('HUB_ADMIN_BASE') ? HUB_ADMIN_BASE : '/admin',
         '%%SITE_ORIGIN%%' => defined('HUB_ADMIN_BASE') ? SITE_URL : '',
+        // обложки: у безголового блога своего домена нет — их отдаёт пульт (/s/<домен>/blog/media/…)
+        '%%MEDIA_ORIGIN%%' => defined('HUB_ADMIN_BASE') ? (headless() ? '/s/' . SITE_HOST : SITE_URL) : '',
         // список моделей — сразу в разметке, а не только после загрузки списка статей (иначе пока она идёт,
         // «Модель» в «Новой статье» пустая и не выбирается)
         '%%MODEL_OPTIONS%%' => implode('', array_map(fn($id, $label) => '<option value="' . htmlspecialchars($id, ENT_QUOTES) . '"'

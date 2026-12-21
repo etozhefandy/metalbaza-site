@@ -338,9 +338,21 @@ function queue_fire_free(?callable $fire = null): void
     for ($k = 0; $k < $n; $k++) queue_fire($s['secret'], $fire);
 }
 
+/**
+ * Безголовый блог: статью сохранили в админке (в том числе «Опубликовать сейчас») — сразу будим отправку на сайт заказчика,
+ * не дожидаясь будильника пульта (раз в 30 минут). Черновики не трогаем. → разбудили ли.
+ */
+function ext_kick_after_save(array $a, ?callable $fire = null): bool
+{
+    $secret = (string) (queue_state()['secret'] ?? '');
+    if (!headless() || ($a['status'] ?? '') === 'draft' || !preg_match('/^[a-f0-9]{32}$/', $secret)) return false;
+    queue_fire($secret, $fire, 'ext-tick.php');
+    return true;
+}
+
 function queue_fire(string $secret, ?callable $fire = null, string $endpoint = 'queue-tick.php'): void
 {
-    $url = parts()['site_url'] . "/api/$endpoint?k=" . $secret;
+    $url = tick_base() . "/api/$endpoint?k=" . $secret;
     if ($fire) { $fire($url); return; }
     $ch = curl_init($url);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => 1500, CURLOPT_NOSIGNAL => true, CURLOPT_CONNECTTIMEOUT_MS => 1000]);
@@ -507,7 +519,7 @@ function queue_notify(array $a, bool $cover): void
     $e = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     tg_send(tg_owner(), "🗓 <b>Статья готова и стоит в плане</b> · " . $e(parse_url($site, PHP_URL_HOST)) . "\n\n«" . $e($a['title']) . "»\n"
         . "Выйдет " . $e($when) . ($cover ? ', с обложкой.' : ' — обложку не удалось сделать, можно добавить в админке.') . "\n\n"
-        . "<a href=\"$site/admin/preview/" . $e($a['slug']) . "\">Предпросмотр</a> · <a href=\"$site/admin/\">админка</a> — до выхода её можно поправить или снять.");
+        . "<a href=\"" . admin_url() . "/preview/" . $e($a['slug']) . "\">Предпросмотр</a> · <a href=\"" . admin_url() . "/\">админка</a> — до выхода её можно поправить или снять.");
 }
 
 // ---------------------------------------------------------------- пинки и автопилот

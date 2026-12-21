@@ -98,6 +98,8 @@ body.home-seo #list-card, body.home-seo #new-card, body.home-seo #keys-warn { di
 body.home-leads #leads-card { display: block; }
 body.home-leads #list-card, body.home-leads #new-card, body.home-leads #seo-card, body.home-leads #keys-warn { display: none; }
 .leads td { vertical-align: top; } .leads td small { color: var(--muted); display: block; }
+.wa-btn { display: inline-block; margin-top: 6px; padding: 4px 10px; border-radius: 6px; background: #25d366; color: #fff !important; font-size: 13px; font-weight: 600; text-decoration: none; }
+.wa-btn:hover { background: #1ebe5a; }
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
 .kpi { border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
 .kpi b { display: block; font-size: 22px; font-weight: 600; }
@@ -600,7 +602,7 @@ body:not(.view-edit) .mbar { display: none !important; }
 
 <script>
 // Адрес API админки и сайта: на самом сайте — "/admin" и "", в пульте admin.alfimov.kz — "/s/<домен>/admin" и "https://<домен>".
-const BASE = "%%ADMIN_BASE%%", SITE = "%%SITE_ORIGIN%%";
+const BASE = "%%ADMIN_BASE%%", SITE = "%%MEDIA_ORIGIN%%";   // откуда показывать обложки
 const $ = id => document.getElementById(id);
 const FIELDS = ["title", "slug", "seo_title", "description", "lead", "summary", "category", "body_md", "cover_path", "author", "read_min", "status", "publish_at"];
 let articles = [], current = null, filter = "all", dirty = false, pendingIdea = null;
@@ -836,7 +838,7 @@ async function loadLeads(month) {
   $("leads-count").textContent = `· ${d.leads.length} за ${d.month}`;
   $("leads-rows").innerHTML = d.leads.length ? d.leads.map(l => `<tr style="border-top:1px solid var(--line)">
     <td>${esc(l.at.slice(0, 16).replace("T", " "))}<small>№ ${esc(l.id)}</small></td>
-    <td><a href="tel:${esc(l.phone.replace(/[^+\d]/g, ""))}">${esc(l.phone)}</a>${l.name ? `<small>${esc(l.name)}</small>` : ""}</td>
+    <td><a href="tel:${esc(l.phone.replace(/[^+\d]/g, ""))}">${esc(l.phone)}</a>${l.name ? `<small>${esc(l.name)}</small>` : ""}${l.wa ? `<a class="wa-btn" href="${esc(l.wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</td>
     <td>${esc(l.product || "—")}${l.message ? `<small>${esc(l.message)}</small>` : ""}</td>
     <td>${esc(l.city || "—")}</td><td><small>${esc(l.source)}</small></td></tr>`).join("")
     : `<tr><td colspan="5" class="hint" style="padding:12px 0">Заявок за этот месяц пока нет.</td></tr>`;

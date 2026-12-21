@@ -309,7 +309,7 @@ try {
     if ($method === 'GET' && $route === 'api/leads') {
         $months = lead_months();
         $month = (string) ($_GET['m'] ?? '') ?: ($months[0] ?? now()->format('Y-m'));
-        reply(['months' => $months, 'month' => $month, 'leads' => leads_list($month)]);
+        reply(['months' => $months, 'month' => $month, 'leads' => array_map(fn($l) => $l + ['wa' => lead_wa_url($l)], leads_list($month))]);
     }
     if ($method === 'GET' && $route === 'api/articles') {
         reply(['articles' => array_map('article_view', load_all()), 'now' => now()->format('Y-m-d\TH:i'),
@@ -319,6 +319,7 @@ try {
         $d = body();
         $a = save_article(is_array($d['article'] ?? null) ? $d['article'] : [], ($d['old_slug'] ?? null) ?: null);
         try { indexnow_article($a); } catch (Throwable $ex) { error_log('indexnow: ' . $ex->getMessage()); }
+        ext_kick_after_save($a);   // безголовый блог: «Опубликовать сейчас» уходит на сайт заказчика сразу
         reply(['article' => article_view($a)]);
     }
     if ($method === 'DELETE' && preg_match('#^api/articles/([a-z0-9-]+)$#', $route, $m)) {

@@ -13,11 +13,25 @@ const CLAUDE_MODELS = [
 ];
 const IMAGE_MODEL = 'gpt-image-2';
 const IMAGE_FALLBACK = 'gpt-image-1.5';  // gpt-image-1 и dall-e-3 OpenAI выводит из работы
-const IMAGE_QUALITY = 'medium';
+// качество картинок: medium по умолчанию; сайт может попросить high (SITE_IMAGE_QUALITY) — дороже, но заметно чище детали
+define('IMAGE_QUALITY', defined('SITE_IMAGE_QUALITY') && in_array(SITE_IMAGE_QUALITY, ['medium', 'high'], true) ? SITE_IMAGE_QUALITY : 'medium');
 
 class AiError extends RuntimeException {}
 
-function settings(): array { return read_json(DATA_DIR . '/settings.json') ?? []; }
+function settings(): array
+{
+    $s = read_json(DATA_DIR . '/settings.json') ?? [];
+    // сайт без своих ключей ИИ (SITE_KEYS_FROM — папка данных другого сайта подписки, например alfimov-data)
+    // берёт их оттуда: «безголовому» блогу заказчика не нужно отдельно вводить ключи Claude и OpenAI
+    $from = defined('SITE_KEYS_FROM') ? (string) SITE_KEYS_FROM : '';
+    // и служебный аккаунт Search Console (тот же «робот» — достаточно добавить его адрес пользователем в Search Console сайта)
+    $keys = ['anthropic_key', 'openai_key', 'gsc_key'];
+    if ($from !== '' && preg_match('/^[a-z0-9._-]+$/', $from) && array_filter($keys, fn($k) => empty($s[$k]))) {
+        $d = read_json(dirname(DATA_DIR) . "/$from/settings.json") ?? [];
+        foreach ($keys as $k) if (empty($s[$k]) && !empty($d[$k])) $s[$k] = $d[$k];
+    }
+    return $s;
+}
 
 function save_settings(array $s): void
 {
@@ -26,7 +40,7 @@ function save_settings(array $s): void
 }
 
 /** Разделы сайта, на которые ведут статьи: товары каталога (slug, name, short, price). */
-function services(): array { return parts()['services']; }
+function services(): array { return function_exists('site_services') ? site_services() : parts()['services']; }
 
 /**
  * Тексты ниши (кто пишет, для кого, правила цен, стиль картинок, затравки поиска, вопросы ИИ) — у каждого сайта свои:
@@ -573,7 +587,7 @@ function generate_image(string $kind, string $title, string $lead, string $idea,
     }
     if ($post) return ['bin' => '', 'prompt' => $prompt] + $meta;  // тесты: без похода в OpenAI
     $payload = ['model' => IMAGE_MODEL, 'prompt' => $prompt, 'size' => '1536x1024', 'n' => 1,
-        'output_format' => 'webp', 'output_compression' => 82, 'quality' => IMAGE_QUALITY];
+        'output_format' => 'webp', 'output_compression' => IMAGE_QUALITY === 'high' ? 92 : 82, 'quality' => IMAGE_QUALITY];
     try {
         $bin = openai_image($payload, $key);
     } catch (AiError $first) {

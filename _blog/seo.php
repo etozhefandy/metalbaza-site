@@ -15,7 +15,8 @@ require_once __DIR__ . '/seo_checks.php';   // темы, «не тот тип с
 const SEO_EVERY = 7 * 86400;      // полная проверка раз в неделю
 const SEO_STEP_LEASE = 150;       // шаг дольше этого — точно оборван хостингом
 const SEO_CHECK_EVERY = 600;      // как часто заходы на сайт проверяют, не пора ли
-const GSC_SITE = 'sc-domain:' . SITE_HOST;
+// ресурс в Search Console: обычно «доменный» (sc-domain:сайт); если заведён «по префиксу URL» — SITE_GSC_PROPERTY (https://сайт/)
+define('GSC_SITE', defined('SITE_GSC_PROPERTY') && SITE_GSC_PROPERTY !== '' ? SITE_GSC_PROPERTY : 'sc-domain:' . SITE_HOST);
 const GSC_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
 const CTR_CURVE = [1 => .28, 2 => .15, 3 => .10, 4 => .07, 5 => .05, 6 => .04, 7 => .03, 8 => .025, 9 => .02, 10 => .018];
 const LINKS_PER_STEP = 3;         // статей на один шаг перелинковки
@@ -547,6 +548,7 @@ function seo_start(?callable $fire = null): bool
  */
 function seo_maybe_kick(?callable $fire = null, ?int $now = null): void
 {
+    if (headless()) return;   // чужой сайт без Search Console у нас — его страницы проверяет пульт (hub/extseo.php)
     $now ??= time();
     $s = seo_state();
     $run = $s['run'] ?? null;
@@ -574,7 +576,7 @@ function seo_maybe_kick(?callable $fire = null, ?int $now = null): void
 /** Запрос на /api/seo-tick.php без ожидания ответа: шаг доработает на хостинге сам. */
 function seo_fire(array $s, ?callable $fire = null): void
 {
-    $url = parts()['site_url'] . '/api/seo-tick.php?k=' . $s['secret'];
+    $url = tick_base() . '/api/seo-tick.php?k=' . $s['secret'];
     if ($fire) { $fire($url); return; }
     $ch = curl_init($url);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => 1500, CURLOPT_NOSIGNAL => true, CURLOPT_CONNECTTIMEOUT_MS => 1000]);

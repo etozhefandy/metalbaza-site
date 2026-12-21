@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 const HUB_URL = 'https://admin.alfimov.kz';
+const HUB_EXT_EVERY = 1800;     // безголовые блоги (пульт: hub/extblog.php) — очередь статей и публикация, раз в 30 минут
 const HUB_TICK_EVERY = 43200;   // проверка доменов и SSL — раз в 12 часов, даже если пульт никто не открывает
 
 function hub_dir(): string
@@ -77,11 +78,30 @@ function hub_leads_csv(array $leads): string
 
 // ---------------------------------------------------------------- проверка доменов без открытия пульта
 
+/** Безголовые блоги (движок без своего домена, пульт: hub/extblog.php): своих посетителей у них нет, поэтому сайты
+ *  подписки раз в 30 минут будят пульт ?tick=ext — только если пульт отметил, что такие блоги есть (hub-data/headless.json). */
+function hub_ext_kick(?callable $fire = null, ?int $now = null): bool
+{
+    $now ??= time();
+    $dir = hub_dir();
+    $stamp = "$dir/.ext-kicked";
+    if (!is_file("$dir/headless.json") || (is_file($stamp) && filemtime($stamp) > $now - HUB_EXT_EVERY)) return false;
+    $key = trim((string) @file_get_contents("$dir/tick.key"));
+    if ($key === '' || !@touch($stamp, $now)) return false;
+    if ($fire) { $fire(HUB_URL . '/?tick=ext', $key); return true; }
+    $ch = curl_init(HUB_URL . '/?tick=ext');
+    curl_setopt_array($ch, [CURLOPT_NOBODY => true, CURLOPT_TIMEOUT_MS => 800, CURLOPT_NOSIGNAL => true, CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['X-Pult-Tick: ' . $key]]);
+    @curl_exec($ch);
+    return true;
+}
+
 /** Пора ли проверить домены/SSL: сайт с посетителями раз в 12 часов будит пульт (запрос без ожидания ответа). */
 function hub_tick_kick(?callable $fire = null, ?int $now = null): bool
 {
     $now ??= time();
     $dir = hub_dir();
+    hub_ext_kick($fire, $now);
     $mon = "$dir/monitor.json";
     $stamp = "$dir/.tick-kicked";
     if (is_file($mon) && filemtime($mon) > $now - HUB_TICK_EVERY) return false;

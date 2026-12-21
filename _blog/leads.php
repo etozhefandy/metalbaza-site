@@ -37,6 +37,40 @@ function lead_add(array $f): ?array
     }
 }
 
+/**
+ * Ссылка «написать в WhatsApp» с готовым первым сообщением по теме заявки — для пульта и сообщения в Telegram.
+ * Тексты у сайта свои (prompts.php: 'wa_lead' — покупателю, 'wa_supplier' — с формы поставщика, source = supplier…),
+ * без них — общие. Подстановки: {hello} «Здравствуйте, Имя!», {brand}, {product}, {city}, {about} «: товар»,
+ * {in_city} «, город X», {company} « (название)».
+ */
+function lead_wa_text(array $l): string
+{
+    require_once __DIR__ . '/ai.php';
+    $name = trim((string) ($l['name'] ?? ''));
+    $product = trim((string) ($l['product'] ?? ''));
+    $city = trim((string) ($l['city'] ?? ''));
+    $vars = ['hello' => 'Здравствуйте' . ($name !== '' ? ", $name" : '') . '!', 'brand' => defined('SITE_BRAND') ? SITE_BRAND : SITE_HOST,
+        'product' => $product, 'city' => $city, 'about' => $product !== '' ? ": $product" : '',
+        'in_city' => $city !== '' ? ", город $city" : '', 'company' => $product !== '' ? " ($product)" : ''];
+    $supplier = str_starts_with((string) ($l['source'] ?? ''), 'supplier');
+    $tpl = (string) P($supplier ? 'wa_supplier' : 'wa_lead', $vars);
+    if ($tpl === '') {
+        $tpl = $supplier
+            ? strtr('{hello} Это {brand}. Вы оставили заявку на подключение{company}. Расскажу об условиях — удобно сейчас?', array_combine(array_map(fn($k) => '{' . $k . '}', array_keys($vars)), $vars))
+            : strtr('{hello} Это {brand}. Вы оставили заявку на сайте{about}{in_city}. Удобно сейчас обсудить детали?', array_combine(array_map(fn($k) => '{' . $k . '}', array_keys($vars)), $vars));
+    }
+    return preg_replace('/\s+/u', ' ', trim($tpl));
+}
+
+/** https://wa.me/<цифры>?text=… ; '' — если телефона нет. */
+function lead_wa_url(array $l): string
+{
+    $digits = preg_replace('/\D+/', '', (string) ($l['phone'] ?? ''));
+    if (strlen($digits) < 10) return '';
+    if (strlen($digits) === 11 && $digits[0] === '8') $digits = '7' . substr($digits, 1);
+    return "https://wa.me/$digits?text=" . rawurlencode(lead_wa_text($l));
+}
+
 /** Месяцы, за которые есть заявки, новые первыми: ['2026-10', …]. */
 function lead_months(): array
 {
