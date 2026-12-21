@@ -135,12 +135,22 @@ function tg_api(string $method, array $params, ?callable $call = null): array
 {
     if ($call) return $call($method, $params);
     $token = (string) (tg_cfg()['tg_token'] ?? '');
-    if ($token === '') return ['ok' => false, 'description' => 'нет токена бота'];
+    if ($token === '') { tg_last_error('нет токена бота (tg-config.php не найден)'); return ['ok' => false, 'description' => 'нет токена бота']; }
     $ch = curl_init("https://api.telegram.org/bot$token/$method");
     curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($params),
         CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
     $resp = json_decode((string) curl_exec($ch), true);
-    return is_array($resp) ? $resp : ['ok' => false, 'description' => 'нет ответа Telegram'];
+    $resp = is_array($resp) ? $resp : ['ok' => false, 'description' => 'нет ответа Telegram' . (curl_errno($ch) ? ' (' . curl_error($ch) . ')' : '')];
+    if (empty($resp['ok'])) tg_last_error("$method: " . ($resp['description'] ?? 'ошибка'));
+    return $resp;
+}
+
+/** Последняя ошибка Telegram в этом запросе (для диагностики: ext-lead отдаёт её доверенному серверу). */
+function tg_last_error(?string $set = null): string
+{
+    static $last = '';
+    if ($set !== null) $last = mb_substr($set, 0, 200);
+    return $last;
 }
 
 function tg_send(string $chat, string $text, ?callable $call = null, ?array $markup = null): array

@@ -212,7 +212,128 @@ const ARTICLE_SCHEMA = [
 function writer_system_prompt(): string
 {
     $services = implode("\n", array_map(fn($s) => "- {$s['name']} — /{$s['slug']}/ — {$s['short']}", services()));
-    return P('writer', ['services' => $services]);
+    return P('writer', ['services' => $services]) . "\n\n" . HUMAN_STYLE;
+}
+
+// ---------------------------------------------------------------- «пиши как человек»
+
+/**
+ * Общие для всех сайтов правила стиля: статья не должна читаться как текст нейросети. Собраны по эссе Википедии
+ * «Признаки сгенерированности текста» (ru.wikipedia.org/wiki/Википедия:Признаки_сгенерированности_текста).
+ * Дописываются в конец писательского промпта сайта и важнее его. Длинное тире (—) дополнительно вычищает
+ * polish_dashes(): модель иногда срывается, поэтому одной просьбы мало. В самом тексте правил тире нет нарочно.
+ */
+const HUMAN_STYLE = <<<'TXT'
+СТИЛЬ: ПИШИ КАК ЖИВОЙ АВТОР, А НЕ КАК НЕЙРОСЕТЬ. Эти правила важнее всего, что написано выше, на любом языке статьи.
+
+Пунктуация:
+- Никогда не используй длинное тире (символ «—»), ни в одном поле: заголовок, лид, текст, таблицы, FAQ, описание. Вместо него
+  точка и новое предложение, запятая, двоеточие или скобки. Определение пиши без тире: «Арматура нужна, чтобы…»,
+  «Таргет показывает рекламу тем, кто…». Пункт списка не начинай с жирного слова и тире после него, пиши обычным предложением.
+- Диапазоны чисел пиши так: «5–9 дней», «от 5 до 9 дней».
+- Без эмодзи. Жирный шрифт редко, только для по-настоящему важного (одна-две фразы на раздел), не для обычных слов.
+
+Запрещённые слова и обороты (и их близкие варианты):
+- вступления и концовки: «в современном мире», «в наше время», «в данной статье мы рассмотрим», «давайте разберёмся»,
+  «подводя итог», «в заключение», «таким образом», «в целом», «вкратце»;
+- пустые маркеры: «важно отметить», «стоит отметить», «стоит подчеркнуть», «необходимо учитывать», «крайне важно»,
+  «не секрет, что», «как известно», «следует помнить»;
+- раздутая значимость: «играет ключевую/важную роль», «является ключевым фактором», «служит напоминанием», «неотъемлемая часть»,
+  «открывает новые горизонты/возможности», «выводит на новый уровень», «революция», «поворотный момент», «уникальный»;
+- рекламные штампы: «богатый», «яркий», «разнообразный», «может похвастаться», «в самом сердце», «захватывающий»,
+  «комплексный подход», «эффективное решение», «широкий спектр», «индивидуальный подход»;
+- безликие глаголы, когда действует неодушевлённый предмет: «подчёркивает», «демонстрирует», «отражает», «способствует»,
+  «обеспечивает», «позволяет» (лучше прямо: кто и что делает);
+- ссылки на безымянных авторитетов: «эксперты считают», «исследования показывают», «по данным отрасли», «многие компании»;
+- фразы чат-бота: «конечно», «безусловно», «надеюсь, это поможет», «если у вас остались вопросы», «ниже представлен обзор».
+
+Построение текста:
+- Без конструкций «не просто X, а Y», «не только X, но и Y», «это не про X, это про Y».
+- Без троек ради ритма («быстро, удобно и надёжно»): перечисляй столько, сколько есть на деле.
+- Разная длина предложений и абзацев: короткие рядом с длинными. Не начинай абзацы одинаково.
+- Не меняй название предмета на синонимы ради разнообразия («сервис», «платформа», «решение»): повторить слово нормально.
+- Без раздела «Заключение», «Вывод», «Итоги» и без пересказа статьи в конце. Последний раздел даёт следующий шаг
+  для читателя и мягкий призыв, с содержательным заголовком.
+- Без раздела «Несмотря на трудности… перспективы» и без туманного оптимизма в конце разделов.
+- Списки только там, где правда перечень или шаги. Рассуждение пиши связным текстом.
+- Не начинай статью или раздел с определения заголовка («X это…», «X является…»): сразу к сути и ответу.
+
+Содержание:
+- Конкретика вместо общих слов: цифры, сроки, суммы, названия, примеры из практики Казахстана, типичные ошибки.
+  Нет точной цифры, не пиши её и не заменяй размытой формулировкой.
+- Можно и нужно иметь позицию: где-то сказать «это пустая трата денег», признать ограничения, честно написать,
+  когда что-то не сработает. Не уравновешивай каждое утверждение оговоркой.
+- Обращайся к читателю на «вы», как опытный специалист объясняет знакомому: спокойно, прямо, без пафоса и канцелярита.
+TXT;
+
+/** Поля статьи с текстом для читателя (FAQ — пары [вопрос, ответ]). */
+const PUBLIC_TEXT_FIELDS = ['title', 'seo_title', 'description', 'lead', 'summary', 'body_md'];
+
+/** Длинное тире без модели: запасной путь, если правка через Claude не удалась. Диапазон «5—9» → «5–9»,
+ *  пустая ячейка таблицы → «-», «**Слово** — текст» → «**Слово**: текст», «X — это Y» → «X это Y», остальное → запятая. */
+function dedash(string $s): string
+{
+    if (!str_contains($s, '—')) return $s;
+    $s = preg_replace('/(\d)\s*—\s*(\d)/u', '$1–$2', $s);
+    $s = preg_replace('/(?<=\|)[ \t]*—[ \t]*(?=\|)/u', ' - ', $s);
+    $s = preg_replace('/(\*\*|__)[ \t]+—[ \t]+/u', '$1: ', $s);
+    $s = preg_replace('/^([ \t]*(?:[-*+][ \t]+|\d+\.[ \t]+)?)—[ \t]*/mu', '$1', $s);
+    $s = preg_replace('/[ \t]+—[ \t]+(?=(?:это|значит|то есть|бұл)[\s,.])/u', ' ', $s);
+    $s = preg_replace('/[ \t]*—[ \t]*/u', ', ', $s);
+    $s = preg_replace('/,[ \t]*(?=[,.:;!?)])/u', '', $s);
+    return preg_replace('/^, /mu', '', $s);
+}
+
+const DEDASH_SCHEMA = [
+    'type' => 'object',
+    'properties' => ['lines' => ['type' => 'array', 'items' => ['type' => 'string']]],
+    'required' => ['lines'], 'additionalProperties' => false,
+];
+
+/**
+ * Убрать длинное тире из готовой статьи. Строки с «—» уходят одним коротким запросом к Sonnet: он переписывает
+ * только их и сохраняет разметку. Ответ не того размера или с тире — берём dedash() (без модели), так что тире
+ * в статье не останется в любом случае. $data — ответ write/rewrite_article (faq уже пары [q, a]).
+ */
+function polish_dashes(array $data, ?callable $post = null): array
+{
+    $lines = [];
+    $collect = function (string $s) use (&$lines) {
+        foreach (preg_split('/\R/u', $s) as $l) if (str_contains($l, '—') && !in_array($l, $lines, true)) $lines[] = $l;
+    };
+    foreach (PUBLIC_TEXT_FIELDS as $f) if (is_string($data[$f] ?? null)) $collect($data[$f]);
+    foreach ($data['faq'] ?? [] as $qa) foreach ((array) $qa as $x) $collect((string) $x);
+    if (!$lines) return $data;
+    $map = [];
+    $prev = claude_override();
+    try {
+        claude_override(isset(CLAUDE_MODELS['claude-sonnet-5-5']) ? 'claude-sonnet-5-5' : null);
+        $out = claude_json([
+            'max_tokens' => 8000,
+            'output_config' => ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => DEDASH_SCHEMA]],
+            'messages' => [['role' => 'user', 'content' => "Ниже строки из статьи, по одной в элементе списка. Перепиши каждую так, "
+                . "чтобы в ней не осталось длинного тире (символ U+2014). Замени его тем, что подходит по смыслу и грамматике: точкой "
+                . "и новым предложением, запятой, двоеточием, скобками или перестрой фразу. Диапазон чисел пиши через короткое «–». "
+                . "Больше ничего не меняй: слова, цифры, ссылки и разметку markdown (**, |, #, -, [текст](адрес)) оставь как есть. "
+                . "Верни столько же строк и в том же порядке.
+
+" . json_encode($lines, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)]],
+        ], $post)['lines'] ?? null;
+        if (is_array($out) && count($out) === count($lines)) {
+            foreach ($lines as $i => $l) {
+                $n = (string) $out[$i];
+                if (trim($n) !== '' && !str_contains($n, '—')) $map[$l] = $n;
+            }
+        }
+    } catch (Throwable $e) {
+        // запасной путь ниже: статья важнее красивой правки
+    } finally {
+        claude_override($prev);
+    }
+    $fix = fn(string $s) => dedash($map ? strtr($s, $map) : $s);
+    foreach (PUBLIC_TEXT_FIELDS as $f) if (is_string($data[$f] ?? null)) $data[$f] = $fix($data[$f]);
+    if (isset($data['faq'])) $data['faq'] = array_map(fn($qa) => array_map(fn($x) => $fix((string) $x), (array) $qa), $data['faq']);
+    return $data;
 }
 
 function writer_user_prompt(string $topic, array $keywords, string $notes, int $words, array $existing, string $lang = 'ru'): string
@@ -260,7 +381,7 @@ function write_article(string $topic, array $keywords, string $notes, int $words
     $data['related'] = array_values(array_filter($data['related'] ?? [], fn($s) => in_array($s, $known, true)));
     $data['keywords'] = ($data['keywords'] ?? []) ?: $keywords;
     if (!preg_match(SLUG_RE, (string) ($data['slug'] ?? ''))) $data['slug'] = slugify((string) ($data['slug'] ?? $data['title'] ?? ''));
-    return $data;
+    return polish_dashes($data, $post);
 }
 
 // ---------------------------------------------------------------- переписать по комментарию
@@ -305,7 +426,7 @@ function rewrite_article(array $current, string $comment, array $existing, ?call
     $data['related'] = array_values(array_filter($data['related'] ?? [], fn($s) => in_array($s, $known, true)));
     $data['keywords'] = ($data['keywords'] ?? []) ?: $current['keywords'];
     $data['slug'] = $current['slug'];
-    return $data;
+    return polish_dashes($data, $post);
 }
 
 // ---------------------------------------------------------------- статья по источнику
@@ -810,6 +931,8 @@ function tune_articles(array $queries, array $pages, ?callable $post = null, str
         P('tune_prices', ['prices' => implode("\n", array_map(fn($s) => "- {$s['name']}: {$s['price']}", services()))]),
         $notes,
         P('tune_rules'),
+        'Стиль заголовков и описаний: без длинного тире (—), без штампов нейросети («ключевой», «эффективный», «уникальный», '
+        . '«комплексный», «важно отметить»), без эмодзи. Прямо и конкретно, как написал бы человек.',
     ]);
     $data = claude_json([
         'max_tokens' => 24000,
@@ -825,7 +948,7 @@ function tune_articles(array $queries, array $pages, ?callable $post = null, str
         $out[] = ['slug' => $a['slug'], 'title' => $a['title'], 'path' => article_path($a), 'why' => (string) $t['why'],
             'queries' => array_values(array_map('strval', $t['queries'] ?? [])),
             'old' => ['seo_title' => $a['seo_title'] ?: $a['title'], 'description' => $a['description']],
-            'seo_title' => trim((string) $t['seo_title']), 'description' => trim((string) $t['description']),
+            'seo_title' => dedash(trim((string) $t['seo_title'])), 'description' => dedash(trim((string) $t['description'])),
             'add_keywords' => array_values(array_filter(array_map(fn($k) => mb_strtolower(trim((string) $k)), $t['add_keywords'] ?? []),
                 fn($k) => $k !== '' && !in_array($k, array_map('mb_strtolower', $a['keywords']), true))),
             'sections' => array_values(array_filter($t['sections'] ?? [], fn($x) => trim($x['h2'] ?? '') !== '' && trim($x['text'] ?? '') !== '')),

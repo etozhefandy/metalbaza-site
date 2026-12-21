@@ -245,7 +245,7 @@ body:not(.view-edit) .mbar { display: none !important; }
     <button type="button" data-v="list">📝 Статьи <span id="nav-count"></span></button>
     <button type="button" data-v="new">✨ Новая статья</button>
     <button type="button" data-v="seo">📈 SEO</button>
-    <button type="button" data-v="leads">📥 Заявки</button>
+    %%LEADS_TAB%%
   </nav>
   <a class="btn" href="%%SITE_ORIGIN%%/blog/" target="_blank">Открыть блог</a>
   <button class="btn" id="b-settings">Настройки</button>

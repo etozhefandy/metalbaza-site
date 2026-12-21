@@ -76,24 +76,40 @@ function ext_secret_ok(string $slug, string $given): bool
 }
 
 /** Повтор по external_id у доверенных серверных вызовов (идемпотентность для их собственных повторов
- * после обрыва соединения) — true, если этот id уже обрабатывался, заявку заводить повторно не нужно.
- * Хранит последние ~300 id на раздел, старые вытесняются. */
+ * после обрыва соединения): true — этот id уже успешно принят, заявку заводить повторно не нужно.
+ * Только читает: принятым id отмечает ext_mark_seen() — после того, как заявка ушла в Telegram.
+ * Иначе неудачная первая попытка (502) «съедала» бы заявку: повтор получал бы 200 как дубль. */
 function ext_seen_before(string $slug, string $externalId): bool
 {
-    if ($externalId === '') return false;
-    $dir = ext_dir();
-    if ($dir === '') return false;
-    $f = "$dir/ext-seen-$slug.json";
-    $seen = is_file($f) ? json_decode((string) @file_get_contents($f), true) : null;
-    $seen = is_array($seen) ? $seen : [];
-    if (in_array($externalId, $seen, true)) return true;
+    if ($externalId === '' || ($f = ext_seen_file($slug)) === '') return false;
+    return in_array($externalId, ext_seen_list($f), true);
+}
+
+/** Отметить external_id принятым. Хранит последние ~300 id на раздел, старые вытесняются. */
+function ext_mark_seen(string $slug, string $externalId): void
+{
+    if ($externalId === '' || ($f = ext_seen_file($slug)) === '') return;
+    $seen = ext_seen_list($f);
+    if (in_array($externalId, $seen, true)) return;
     $seen[] = $externalId;
     if (count($seen) > 300) $seen = array_slice($seen, -300);
-    if (!is_dir($dir) && !@mkdir($dir, 0750, true) && !is_dir($dir)) return false;
+    $dir = dirname($f);
+    if (!is_dir($dir) && !@mkdir($dir, 0750, true) && !is_dir($dir)) return;
     $tmp = "$f.tmp-" . bin2hex(random_bytes(4));
     @file_put_contents($tmp, json_encode($seen, JSON_UNESCAPED_SLASHES));
     @rename($tmp, $f);
-    return false;
+}
+
+function ext_seen_file(string $slug): string
+{
+    $dir = ext_dir();
+    return $dir === '' ? '' : "$dir/ext-seen-$slug.json";
+}
+
+function ext_seen_list(string $f): array
+{
+    $seen = is_file($f) ? json_decode((string) @file_get_contents($f), true) : null;
+    return is_array($seen) ? $seen : [];
 }
 
 function ext_tg_site(string $slug): array

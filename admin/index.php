@@ -47,6 +47,10 @@ if (current_session() && is_configured()) {
         '%%SITE_ORIGIN%%' => defined('HUB_ADMIN_BASE') ? SITE_URL : '',
         // обложки: у безголового блога своего домена нет — их отдаёт пульт (/s/<домен>/blog/media/…)
         '%%MEDIA_ORIGIN%%' => defined('HUB_ADMIN_BASE') ? (headless() ? '/s/' . SITE_HOST : SITE_URL) : '',
+        // безголовый блог в пульте: своих форм нет — «Заявки» ведут к заявкам с форм сайта заказчика (страница внешнего сайта)
+        '%%LEADS_TAB%%' => defined('HUB_ADMIN_BASE') && headless()
+            ? '<button type="button" onclick="location.href=\'/?p=client&amp;c=' . htmlspecialchars(rawurlencode(SITE_HOST), ENT_QUOTES) . '\'">📥 Заявки с сайта ↗</button>'
+            : '<button type="button" data-v="leads">📥 Заявки</button>',
         // список моделей — сразу в разметке, а не только после загрузки списка статей (иначе пока она идёт,
         // «Модель» в «Новой статье» пустая и не выбирается)
         '%%MODEL_OPTIONS%%' => implode('', array_map(fn($id, $label) => '<option value="' . htmlspecialchars($id, ENT_QUOTES) . '"'

@@ -56,7 +56,7 @@ function lead_wa_text(array $l): string
     $tpl = (string) P($supplier ? 'wa_supplier' : 'wa_lead', $vars);
     if ($tpl === '') {
         $tpl = $supplier
-            ? strtr('{hello} Это {brand}. Вы оставили заявку на подключение{company}. Расскажу об условиях — удобно сейчас?', array_combine(array_map(fn($k) => '{' . $k . '}', array_keys($vars)), $vars))
+            ? strtr('{hello} Это {brand}. Вы оставили заявку на подключение{company}. Расскажу об условиях. Удобно сейчас?', array_combine(array_map(fn($k) => '{' . $k . '}', array_keys($vars)), $vars))
             : strtr('{hello} Это {brand}. Вы оставили заявку на сайте{about}{in_city}. Удобно сейчас обсудить детали?', array_combine(array_map(fn($k) => '{' . $k . '}', array_keys($vars)), $vars));
     }
     return preg_replace('/\s+/u', ' ', trim($tpl));

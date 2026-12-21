@@ -502,6 +502,18 @@ const ENGINE_NAMES = ['chatgpt' => 'ChatGPT', 'claude' => 'Claude'];
 function seo_plan(bool $full = true): array
 {
     $steps = [];
+    if (headless()) {
+        // безголовый блог (статьи на чужом сайте): Search Console, индексация наших статей и ответы ИИ. Правки и ссылки
+        // в уже вышедших статьях на чужой сайт не доходят, а страницы сайта и скорость каждую неделю проверяет пульт (hub/extseo.php)
+        if (!$full) return [];
+        if (gsc_account()) {
+            $steps[] = 'gsc';
+            foreach (array_chunk(index_due(), INDEX_PER_STEP) as $chunk) $steps[] = 'index:' . implode(',', $chunk);
+        }
+        foreach (geo_engines() as $e) foreach (seo_settings()['geo_prompts'] as $i => $_) $steps[] = "geo:$e:$i";
+        if ($steps) $steps[] = 'report';
+        return $steps;
+    }
     if ($full && gsc_account()) array_push($steps, 'gsc', 'tune');
     if ($full && gsc_account()) {
         foreach (array_chunk(index_due(), INDEX_PER_STEP) as $chunk) $steps[] = 'index:' . implode(',', $chunk);
@@ -548,7 +560,6 @@ function seo_start(?callable $fire = null): bool
  */
 function seo_maybe_kick(?callable $fire = null, ?int $now = null): void
 {
-    if (headless()) return;   // чужой сайт без Search Console у нас — его страницы проверяет пульт (hub/extseo.php)
     $now ??= time();
     $s = seo_state();
     $run = $s['run'] ?? null;
