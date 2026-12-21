@@ -309,15 +309,20 @@ function polish_dashes(array $data, ?callable $post = null): array
     try {
         claude_override(isset(CLAUDE_MODELS['claude-sonnet-5-5']) ? 'claude-sonnet-5-5' : null);
         $out = claude_json([
-            'max_tokens' => 8000,
-            'output_config' => ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => DEDASH_SCHEMA]],
+            'max_tokens' => 16000,
+            'output_config' => ['effort' => 'medium', 'format' => ['type' => 'json_schema', 'schema' => DEDASH_SCHEMA]],
             'messages' => [['role' => 'user', 'content' => "Ниже строки из статьи, по одной в элементе списка. Перепиши каждую так, "
-                . "чтобы в ней не осталось длинного тире (символ U+2014). Замени его тем, что подходит по смыслу и грамматике: точкой "
-                . "и новым предложением, запятой, двоеточием, скобками или перестрой фразу. Диапазон чисел пиши через короткое «–». "
-                . "Больше ничего не меняй: слова, цифры, ссылки и разметку markdown (**, |, #, -, [текст](адрес)) оставь как есть. "
-                . "Верни столько же строк и в том же порядке.
-
-" . json_encode($lines, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)]],
+                . "чтобы в ней не осталось длинного тире (символ U+2014), а текст звучал естественно, как у живого автора.\n"
+                . "Как заменять:\n"
+                . "- Определение «X — это Y» перестрой в обычное предложение: «Налоговая проверка — это процедура, в которой орган "
+                . "проверяет налоги» → «При налоговой проверке орган смотрит, правильно ли вы считали и платили налоги»; "
+                . "«Таргет — это реклама по интересам» → «Таргет показывает рекламу по интересам». Не пиши «X: это Y» и «X это Y».\n"
+                . "- Пропущенная связка («Срок — 10 дней») → «Срок 10 дней» или «Срок составляет 10 дней».\n"
+                . "- Пояснение или вывод после тире → двоеточие, запятая или новое предложение, как грамотнее.\n"
+                . "- Пункт списка «**Слово** — текст» → «**Слово**: текст» или «**Слово.** Текст».\n"
+                . "- Диапазон чисел → короткое «–» («5–9 дней»). Пустая ячейка таблицы → «-».\n"
+                . "Меняй только место с тире и то, что нужно для грамматики рядом. Смысл, цифры, ссылки и разметку markdown "
+                . "(**, |, #, -, [текст](адрес)) оставь как есть. Верни столько же строк и в том же порядке.\n\n" . json_encode($lines, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)]],
         ], $post)['lines'] ?? null;
         if (is_array($out) && count($out) === count($lines)) {
             foreach ($lines as $i => $l) {
@@ -399,12 +404,15 @@ function articles_with_dashes(): array
  * (один раз: повторный запуск не затирает оригинал). Адрес, даты публикации и картинки не меняются.
  * Возвращает ['done' => [slug…], 'left' => сколько статей с тире осталось].
  */
-function dedash_articles(int $limit = 2, ?callable $post = null): array
+function dedash_articles(int $limit = 2, ?callable $post = null, string $redo = ''): array
 {
     $dir = DATA_DIR . '/backup-dedash';
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
     $done = [];
-    foreach (array_slice(articles_with_dashes(), 0, max(1, $limit)) as $a) {
+    // $redo — переделать одну статью заново из сохранённого оригинала (если первая правка вышла неудачной)
+    $list = $redo !== '' && preg_match(SLUG_RE, $redo) && is_file("$dir/$redo.json")
+        ? [normalize(read_json("$dir/$redo.json"))] : array_slice(articles_with_dashes(), 0, max(1, $limit));
+    foreach ($list as $a) {
         $bak = "$dir/{$a['slug']}.json";
         if (!is_file($bak)) write_json($bak, $a);
         $a = save_article(polish_dashes($a, $post), $a['slug']);
