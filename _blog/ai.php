@@ -146,6 +146,8 @@ function claude(array $body, ?callable $post = null): array
         if ($code === 401) throw new AiError('Claude отклонил ключ — проверьте его в «Настройках»');
         if ($code === 429) throw new AiError('Лимит запросов Claude — попробуйте через минуту');
         if ($code === 529) throw new AiError('Claude сейчас перегружен — попробуйте через пару минут');
+        if (stripos($msg, 'credit balance') !== false)
+            throw new AiError('На счёте Claude (Anthropic) закончились деньги — пополните баланс в console.anthropic.com → Billing');
         throw new AiError("Ошибка Claude API ($code)" . ($msg ? ": $msg" : ''));
     }
     $text = '';

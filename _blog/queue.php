@@ -310,6 +310,7 @@ function queue_tick(?callable $fire = null, ?callable $exec = null): ?string
             $it = $s['items'][$i];
             if (in_array($it['tasks']['text']['state'], ['error'], true) || (isset($it['tasks']['topic']) && $it['tasks']['topic']['state'] === 'error')) {
                 $s['items'][$i]['stage'] = 'error';
+                $s['items'][$i]['error_at'] = time();   // когда упала — показываем в админке рядом с ошибкой
                 $s['items'][$i]['error'] = (isset($it['tasks']['topic']) && $it['tasks']['topic']['state'] === 'error')
                     ? 'тема: ' . $it['tasks']['topic']['error'] : 'текст: ' . $it['tasks']['text']['error'];
                 @unlink(queue_dir() . "/{$it['id']}-source.json");
@@ -453,6 +454,7 @@ function queue_finish(array $item, bool $force = false): void
             if ($it['id'] !== $item['id']) continue;
             $s['items'][$i]['stage'] = $saved ? 'done' : 'error';
             $s['items'][$i]['error'] = $error;
+            if (!$saved) $s['items'][$i]['error_at'] = time();
             unset($s['items'][$i]['dup_title'], $s['items'][$i]['dup_slug'], $s['items'][$i]['dup_outline']);
             if (!$saved && $dupInfo) $s['items'][$i] += $dupInfo;
             if ($saved) $s['items'][$i] = array_merge($s['items'][$i], ['slug' => $saved['slug'], 'title' => $saved['title'], 'publish_at' => $saved['publish_at']]);

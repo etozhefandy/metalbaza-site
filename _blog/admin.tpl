@@ -696,7 +696,7 @@ let qPoll = null, qMine = new Set(), qSeen = {};
 const Q_ICON = {todo: "…", busy: "⏳", done: "✓", error: "✗"};
 function qStatus(it) {
   if (it.stage === "done") return "✓ в плане: " + fmtDate(it.publish_at);
-  if (it.stage === "error") return "✗ " + (it.error || "ошибка");
+  if (it.stage === "error") return "✗ " + (it.error_at ? fmtDate(new Date(it.error_at * 1000).toISOString()) + " · " : "") + (it.error || "ошибка");
   if (it.stage === "cancelled") return "отменена";
   if (it.stage === "queued") return "в очереди";
   if (it.stage === "finishing") return "ставлю в план…";
