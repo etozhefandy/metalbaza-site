@@ -631,6 +631,20 @@ function autopilot_due(bool $refilling, ?DateTimeImmutable $at = null): array
     return [$refilling && $total < $target, $refilling];
 }
 
+/** Кнопка «Написать сейчас» в админке: не ждать пятницы (AUTOPILOT_WRITE_DAY) и сразу дописать запас готовых статей.
+ *  Ставит в очередь столько статей автопилота, сколько не хватает до запаса (с учётом уже идущих), но не больше
+ *  недельного ритма за раз. Пятничный автопилот после этого лишнего не допишет: он считает и очередь. → сколько поставлено. */
+function autopilot_write_now(?callable $fire = null): int
+{
+    $cfg = queue_settings();
+    if (!$cfg['ready']) throw new AiError('Нужны ключи Claude и OpenAI — вставьте их в «Настройках»');
+    $open = count(array_filter(queue_state()['items'] ?? [], 'queue_open'));
+    $n = min($cfg['buffer_target'] - autopilot_ready_count() - $open, autopilot_max_per_day($cfg['per_week']));
+    for ($i = 0; $i < $n; $i++) queue_add(['origin' => 'auto']);
+    if ($n > 0) queue_fire_free($fire);
+    return max(0, $n);
+}
+
 /** С заходов на сайт и из админки: продолжить очередь, а раз в 10 минут — проверить, не нужна ли статья автопилоту. */
 function queue_maybe_kick(?callable $fire = null, ?int $now = null): void
 {

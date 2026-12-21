@@ -283,6 +283,7 @@ try {
     if ($method === 'POST' && $route === 'api/queue/errors/clear') {
         reply(['cancelled' => queue_cancel_all()] + queue_view());
     }
+    if ($method === 'POST' && $route === 'api/autopilot/now') reply(['started' => autopilot_write_now()] + queue_view());
     if ($method === 'POST' && $route === 'api/autopilot') {
         $d = body();
         $s = settings();

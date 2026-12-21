@@ -375,12 +375,13 @@ body:not(.view-edit) .mbar { display: none !important; }
         <label class="f inline" title="Сколько готовых статей (текст и обложка, ждут своего дня) держать про запас"><input type="number" id="ap-buffer" min="3" max="60" step="1" style="width:64px"> про запас</label>
         <label class="f inline" title="Автопилот и пачка выбранных тем будут иногда сами писать статью на казахском — случайно, в среднем такая доля"><input type="number" id="ap-kk" min="0" max="100" step="5" style="width:56px">% на казахском</label>
         <button class="btn btn-p" id="ap-apply" disabled title="Нет несохранённых изменений ритма или доли на казахском">Применить</button>
+        <button class="btn" id="ap-now" title="Не ждать пятницы: сразу поставить в очередь столько статей, сколько не хватает до запаса">✍️ Написать сейчас</button>
       </div>
       <p class="hint" id="q-buffer-status" style="margin:8px 0 0"></p>
       <p class="hint" id="q-cover-status" style="margin:4px 0 0"></p>
       <ul class="qlist" id="q-list"></ul>
       <button class="btn hidden" id="q-clear-errors" style="margin-top:8px">Убрать все отклонённые</button>
-      <p class="hint" id="q-hint" style="margin:8px 0 0">Сюда попадает каждая статья, которую вы отправили писать: текст и обложка готовятся одновременно на сервере (страницу можно закрыть), затем статья сама встаёт на ближайший свободный день по ритму, 10:00. Автопилот держит запас готовых статей: если на ближайшую неделю вообще ничего не запланировано — по пятницам дописывает пачкой (не быстрее нескольких в день), пока не наберёт полный запас, остальное время молчит.</p>
+      <p class="hint" id="q-hint" style="margin:8px 0 0">Сюда попадает каждая статья, которую вы отправили писать: текст и обложка готовятся одновременно на сервере (страницу можно закрыть), затем статья сама встаёт на ближайший свободный день по ритму, 10:00. Автопилот держит запас готовых статей: если на ближайшую неделю вообще ничего не запланировано — по пятницам дописывает пачкой на неделю вперёд, пока не наберёт полный запас, остальное время молчит. Не хотите ждать пятницы — «Написать сейчас».</p>
     </section>
     <section class="card" id="list-card">
       <div class="row" style="margin-bottom:14px">
@@ -802,6 +803,13 @@ $("q-clear-errors").onclick = async () => {
     renderQueue(d);
     toast(d.cancelled ? `Убрано отклонённых: ${d.cancelled}` : "Отклонённых тем больше нет");
   } catch (err) { toast(err.message, true); }
+};
+$("ap-now").onclick = () => {
+  $("ap-now").disabled = true;
+  api(BASE + "/api/autopilot/now", {method: "POST", body: "{}"}).then(d => {
+    renderQueue(d);
+    toast(d.started ? `Поставил в очередь ${d.started} — пишутся на сервере, страницу можно закрыть` : "Запас уже полный — писать нечего");
+  }).catch(e => toast(e.message, true)).finally(() => { $("ap-now").disabled = false; });
 };
 const apSave = body => api(BASE + "/api/autopilot", {method: "POST", body: JSON.stringify(body)}).then(renderQueue).catch(e => toast(e.message, true));
 $("ap-on").onchange = () => { apSave({on: $("ap-on").checked}); toast($("ap-on").checked ? "Автопилот включён: будет держать запас готовых статей и дописывать его, когда он просядет" : "Автопилот выключен"); };
