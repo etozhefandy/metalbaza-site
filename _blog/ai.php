@@ -784,7 +784,9 @@ function slot_plan(int $per_week): ?array
 
 /** Сколько статей в день — страховка от расходов при сбоях автопилота; растёт вместе с ритмом, чтобы
  *  при частом выходе (например 14 в неделю) запас на будущее набирался не неделями, а за несколько дней. */
-function autopilot_max_per_day(int $per_week): int { return max(3, (int) ceil($per_week / 2)); }
+/** Сколько новых статей автопилот может завести за сутки. Пишет он раз в неделю (по пятницам, AUTOPILOT_WRITE_DAY),
+ *  поэтому одна пачка должна покрывать неделю выхода целиком: при ритме 14 в неделю и потолке 7 план бы пустел. */
+function autopilot_max_per_day(int $per_week): int { return max(3, $per_week); }
 
 /** Первый свободный слот (день недели + час) строго после $after, с учётом занятых слотов. */
 function slot_after(DateTimeImmutable $after, array $slots, array $taken): ?DateTimeImmutable
