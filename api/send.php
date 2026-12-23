@@ -78,7 +78,7 @@ if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
 else { header('Connection: close'); header('Content-Length: ' . ob_get_length()); @ob_end_flush(); @flush(); }
 
 require_once __DIR__ . '/_crm.php';
-$crm = ['client' => SITE_HOST, 'client_name' => SITE_BRAND, 'page' => $source, 'page_title' => $source,
+$crm = ['note_head' => 'Заявка с сайта', 'source' => 'ext', 'channel' => 'SEO', 'client' => SITE_HOST, 'client_name' => SITE_BRAND, 'page' => $source, 'page_title' => $source,
     'name' => $name, 'phone' => $digits, 'answers' => $product !== '' ? [['Товар', $product]] : [],
     'city' => $city, 'comment' => $message, 'utm' => [], 'geo_country' => $geo['country'], 'geo_city' => $geo['city']];
 $r = crm_send(SITE_HOST, $crm);

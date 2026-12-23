@@ -151,7 +151,7 @@ function offer_for(array $a): ?array
         if ($o === null) return null;
     } else {
         $topic = $a['category'] !== '' ? $a['category'] : $a['title'];
-        $o = ['title' => 'Остались вопросы по теме «' . $topic . '»?', 'lead' => 'Оставьте телефон — разберём вашу ситуацию и ответим по делу.'];
+        $o = ['title' => 'Остались вопросы по теме «' . $topic . '»?', 'lead' => 'Оставьте телефон, и мы разберём вашу ситуацию и ответим по делу.'];
     }
     return ['title' => (string) ($o['title'] ?? ''), 'lead' => (string) ($o['lead'] ?? ''),
         'button' => (string) (($o['button'] ?? '') ?: 'Отправить'), 'product' => (string) ($o['product'] ?? ''),

@@ -143,7 +143,7 @@ function ext_lead_data(string $slug, array $post, array $phone, array $geo = ['c
         'page_title' => $title, 'name' => $cut('name', 80), 'phone' => $phone[1], 'phone_pretty' => $phone[0],
         'answers' => $product !== '' ? [['Товар', $product]] : [], 'city' => $cut('city', 60), 'comment' => $cut('message', 1000),
         'utm' => [], 'geo_country' => (string) ($geo['country'] ?? ''), 'geo_city' => (string) ($geo['city'] ?? ''),
-        'source' => 'ext'];
+        'source' => 'ext', 'channel' => 'SEO'];   // заявка с сайта заказчика — канал SEO (тег сделки и «Источник» в примечании)
 }
 
 function ext_lead_text(array $d): string

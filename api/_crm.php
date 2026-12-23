@@ -110,7 +110,9 @@ function crm_label(string $l): string { return trim(preg_replace('/^[^\p{L}\p{N}
 /** Заявка словами — для примечания в CRM. */
 function crm_note(array $lead): string
 {
-    $l = ["Заявка с рекламной страницы: {$lead['page_title']}"];
+    // с рекламной страницы (/lp/) — по умолчанию; заявки с сайта (свои сайты движка, внешние сайты заказчиков) передают note_head
+    $l = [($lead['note_head'] ?? 'Заявка с рекламной страницы') . ": {$lead['page_title']}"];
+    if (($lead['channel'] ?? '') !== '') $l[] = "Источник: {$lead['channel']}";   // откуда клиент: SEO — заявки с сайта
     foreach ($lead['answers'] as [$label, $value]) $l[] = crm_label($label) . ": $value";
     foreach (['city' => 'Город', 'comment' => 'Комментарий'] as $k => $label) if (($lead[$k] ?? '') !== '') $l[] = "$label: {$lead[$k]}";
     $geoLine = function_exists('lead_geo_line') ? lead_geo_line(['country' => $lead['geo_country'] ?? '', 'city' => $lead['geo_city'] ?? '']) : '';
@@ -158,6 +160,13 @@ function crm_amo_utm_fields(array $c): array
     return $map;
 }
 
+/** Теги сделки: откуда (Сайт / Meta Ads), заказчик и канал (SEO — заявки с сайта), без повторов. */
+function crm_tags(array $lead, bool $ownSite): array
+{
+    $names = array_unique(array_filter([$ownSite ? 'Сайт' : 'Meta Ads', (string) $lead['client_name'], (string) ($lead['channel'] ?? '')], 'strlen'));
+    return array_values(array_map(fn($n) => ['name' => $n], $names));
+}
+
 function crm_amo_push(array $c, array $lead, bool $test = false): array
 {
     $ownSite = ($lead['source'] ?? 'lp') === 'ext';
@@ -166,7 +175,7 @@ function crm_amo_push(array $c, array $lead, bool $test = false): array
         '_embedded' => [
             'contacts' => [['first_name' => $lead['name'], 'custom_fields_values' => [
                 ['field_code' => 'PHONE', 'values' => [['value' => '+' . $lead['phone'], 'enum_code' => 'WORK']]]]]],
-            'tags' => [['name' => $ownSite ? 'Сайт' : 'Meta Ads'], ['name' => $lead['client_name']]],
+            'tags' => crm_tags($lead, $ownSite),
         ]];
     foreach (['pipeline_id', 'status_id'] as $k) if (!empty($c[$k])) $deal[$k] = (int) $c[$k];
     if (!empty($c['user_id'])) $deal['responsible_user_id'] = (int) $c['user_id'];
@@ -207,7 +216,7 @@ function crm_bitrix_push(array $c, array $lead, bool $test = false): array
     $prefix = $test ? 'ТЕСТ (можно удалить): ' : ($ownSite ? 'Заявка с сайта: ' : 'Заявка: ');
     $f = ['TITLE' => $prefix . $lead['page_title'] . ' — ' . $lead['name'],
         'NAME' => $lead['name'], 'PHONE' => [['VALUE' => '+' . $lead['phone'], 'VALUE_TYPE' => 'WORK']],
-        'SOURCE_ID' => 'WEB', 'SOURCE_DESCRIPTION' => ($ownSite ? 'Сайт · ' : 'Meta Ads · ') . $lead['client_name'], 'COMMENTS' => nl2br(crm_note($lead), false)];
+        'SOURCE_ID' => 'WEB', 'SOURCE_DESCRIPTION' => ($ownSite ? 'Сайт · ' : 'Meta Ads · ') . $lead['client_name'] . (($lead['channel'] ?? '') !== '' ? ' · ' . $lead['channel'] : ''), 'COMMENTS' => nl2br(crm_note($lead), false)];
     foreach ($lead['utm'] as $k => $v) if ($k !== 'fbclid') $f[strtoupper($k)] = $v;   // UTM_SOURCE… — штатные поля лида Bitrix24
     if (!empty($c['status_id'])) $f['STATUS_ID'] = (string) $c['status_id'];
     if (!empty($c['user_id'])) $f['ASSIGNED_BY_ID'] = (int) $c['user_id'];
